@@ -120,7 +120,12 @@ public sealed class IpcBus<TMessage, TType> : IDisposable
         _log.Information("IpcBus: publish worker stopped");
     }
 
+    private int _disposed;
+
+    /// <summary>Stops the publish worker and the transport. Safe to call more than once.</summary>
     public void Dispose() {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+
         _cts.Cancel();
         _channel.Writer.Complete();
         _transport.MessageReceived -= OnTransportMessageReceived;

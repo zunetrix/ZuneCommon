@@ -1,0 +1,199 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ZuneCommon.RemoteControl;
+
+public enum TunnelStatus {
+    Stopped,
+    Starting,
+    Running,
+    Error,
+}
+
+/// <summary>
+/// Runs a tunnel process (Cloudflare Tunnel, ngrok...) that exposes a local HTTP server through a public URL,
+/// read from the process output.
+/// <para>
+/// Single-instance is not enforced here: start the tunnel only on the client that owns the server's TCP port.
+/// A port bind is exclusive across processes and across Wine prefixes, unlike named mutexes, which are scoped
+/// to one wineserver (one prefix).
+/// </para>
+/// </summary>
+public sealed class TunnelService : IDisposable {
+    // Matches common tunnel public URLs:
+    //  https://xxxx.trycloudflare.com       (Cloudflare Quick Tunnels)
+    //  https://xxxx.cloudflareaccess.com
+    //  https://xxxx.ngrok-free.app
+    //  https://xxxx.ngrok.io  /  https://xxxx.ngrok.dev
+    private static readonly Regex PublicUrlRegex = new(
+        @"https://[a-zA-Z0-9\-]+\.(?:trycloudflare\.com|cloudflareaccess\.com|ngrok(?:-free)?\.(?:app|io|dev))[^\s]*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private readonly Process _process;
+    private readonly CancellationTokenSource _cts = new();
+    private volatile bool _disposed;
+    private volatile bool _exited;
+    private volatile TunnelStatus _status = TunnelStatus.Starting;
+    private volatile string? _publicUrl;
+    private volatile string? _lastError;
+
+    public TunnelStatus Status => _status;
+    public string? PublicUrl => _publicUrl;
+    public string? LastError => _lastError;
+
+    private TunnelService(Process process) {
+        _process = process;
+    }
+
+    /// <summary>
+    /// Starts a tunnel for <paramref name="port"/>.
+    /// <paramref name="command"/> is the full command line, e.g. <c>cloudflared tunnel --url http://127.0.0.1:{port}</c>
+    /// or <c>ngrok http 127.0.0.1:{port}</c>; <c>{port}</c> is replaced with <paramref name="port"/>.
+    /// The executable may be quoted to allow spaces in its path: <c>"C:\Program Files\cloudflared.exe" tunnel ...</c>.
+    /// </summary>
+    /// <returns>The running tunnel, or null when the command is empty.</returns>
+    /// <exception cref="InvalidOperationException">The process could not be started.</exception>
+    public static TunnelService? TryStart(string command, int port) {
+        if (string.IsNullOrWhiteSpace(command))
+            return null;
+
+        var (binary, arguments) = SplitCommand(command.Replace("{port}", port.ToString()));
+        if (string.IsNullOrEmpty(binary))
+            return null;
+
+        var psi = new ProcessStartInfo {
+            FileName = binary,
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        Process process;
+        try {
+            process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            process.Start();
+        } catch (Exception ex) {
+            throw new InvalidOperationException($"Failed to start tunnel process '{binary}': {ex.Message}", ex);
+        }
+
+        var service = new TunnelService(process);
+        _ = service.MonitorOutputAsync();
+        return service;
+    }
+
+    /// <summary>
+    /// Splits a command line into executable and argument string. The executable may be wrapped in double quotes;
+    /// the argument string is passed through unchanged (Windows parses it in the child process).
+    /// </summary>
+    public static (string Binary, string Arguments) SplitCommand(string command) {
+        var trimmed = command.Trim();
+        if (trimmed.Length == 0)
+            return (string.Empty, string.Empty);
+
+        if (trimmed[0] == '"') {
+            var closing = trimmed.IndexOf('"', 1);
+            if (closing < 0)
+                return (trimmed[1..], string.Empty);
+
+            return (trimmed[1..closing], trimmed[(closing + 1)..].TrimStart());
+        }
+
+        var firstSpace = trimmed.IndexOf(' ');
+        return firstSpace < 0
+            ? (trimmed, string.Empty)
+            : (trimmed[..firstSpace], trimmed[(firstSpace + 1)..].TrimStart());
+    }
+
+    private async Task MonitorOutputAsync() {
+        var token = _cts.Token;
+
+        // read stdout and stderr concurrently, looking for the public URL
+        var stdoutTask = ReadStreamAsync(_process.StandardOutput, token);
+        var stderrTask = ReadStreamAsync(_process.StandardError, token);
+
+        // watch for the process exit at any time, also after the URL was detected:
+        // otherwise the UI keeps showing a dead URL (Cloudflare error 1033 for visitors)
+        _ = Task.Run(async () => {
+            try {
+                await _process.WaitForExitAsync(token);
+            } catch (OperationCanceledException) {
+                return;
+            } catch (Exception ex) {
+                if (!_disposed)
+                    ZuneCommonServices.Log.Warning(ex, "[Tunnel] Error waiting for process exit.");
+                return;
+            }
+
+            if (_disposed)
+                return;
+
+            string exitCode;
+            try { exitCode = _process.ExitCode.ToString(); } catch { exitCode = "unknown"; }
+
+            var wasRunning = _status == TunnelStatus.Running;
+            _exited = true;
+            _publicUrl = null;
+            _lastError = $"Tunnel process exited (code {exitCode})";
+            _status = TunnelStatus.Error;
+
+            ZuneCommonServices.Log.Warning(wasRunning
+                ? $"[Tunnel] Process exited with code {exitCode} after the tunnel was up; public URL is no longer valid."
+                : $"[Tunnel] Process exited with code {exitCode} before a public URL was detected.");
+        });
+
+        await Task.WhenAll(stdoutTask, stderrTask);
+    }
+
+    private async Task ReadStreamAsync(StreamReader reader, CancellationToken token) {
+        try {
+            while (!token.IsCancellationRequested) {
+                var line = await reader.ReadLineAsync(token);
+                if (line == null) break;
+
+                ZuneCommonServices.Log.Debug($"[Tunnel] {line}");
+
+                if (_publicUrl != null || _exited || _disposed)
+                    continue;
+
+                var match = PublicUrlRegex.Match(line);
+                if (match.Success) {
+                    _publicUrl = match.Value;
+                    _status = TunnelStatus.Running;
+                    ZuneCommonServices.Log.Information($"[Tunnel] Public URL detected: {_publicUrl}");
+                }
+            }
+        } catch (OperationCanceledException) {
+            // normal shutdown
+        } catch (Exception ex) {
+            if (!_disposed)
+                ZuneCommonServices.Log.Warning(ex, "[Tunnel] Error reading process output.");
+        }
+    }
+
+    public void Dispose() {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _status = TunnelStatus.Stopped;
+        _publicUrl = null;
+
+        _cts.Cancel();
+
+        try {
+            if (!_process.HasExited)
+                _process.Kill(entireProcessTree: true);
+        } catch (Exception ex) {
+            ZuneCommonServices.Log.Warning(ex, "[Tunnel] Error killing tunnel process.");
+        } finally {
+            _process.Dispose();
+            _cts.Dispose();
+        }
+    }
+}

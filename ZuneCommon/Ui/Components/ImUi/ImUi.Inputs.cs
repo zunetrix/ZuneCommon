@@ -62,6 +62,16 @@ public static partial class ImUi {
         return ret;
     }
 
+    /// <summary>InputInt that resets to <paramref name="getDefaultValue"/> on right click.</summary>
+    public static bool InputIntWithReset(string label, ref int value, int step, Func<int> getDefaultValue) {
+        var changed = ImGui.InputInt(label, ref value, step);
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) {
+            value = getDefaultValue();
+            changed = true;
+        }
+        return changed;
+    }
+
     public static T EnumRadioButtons<T>(T currentValue, string label = "", float itemWidth = 0) where T : Enum {
         var values = Enum.GetValues(typeof(T)).Cast<T>();
         var names = Enum.GetNames(typeof(T));

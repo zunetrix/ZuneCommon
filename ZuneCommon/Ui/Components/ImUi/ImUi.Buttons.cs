@@ -33,9 +33,19 @@ public static partial class ImUi {
         FontAwesomeIcon icon,
         ImUiTone style = ImUiTone.Default,
         string? id = null,
-        string? tooltip = null) {
+        string? tooltip = null,
+        Vector2? size = null) {
         using (PushToneButtonColors(style))
-            return IconButton(icon, id, tooltip);
+            return IconButton(icon, id, tooltip, size: size);
+    }
+
+    /// <summary>Icon button that flips <paramref name="value"/>: green with <paramref name="iconOn"/>, red with <paramref name="iconOff"/>.</summary>
+    /// <returns>True when the value changed.</returns>
+    public static bool IconToggleButton(string id, ref bool value, FontAwesomeIcon iconOn, FontAwesomeIcon iconOff, string? tooltip = null) {
+        if (!IconButtonStyled(value ? iconOn : iconOff, value ? ImUiTone.Success : ImUiTone.Danger, id, tooltip))
+            return false;
+        value = !value;
+        return true;
     }
 
     public static bool ButtonStyled(string label, ImUiTone style = ImUiTone.Default, Vector2? size = null) {

@@ -4,6 +4,7 @@ using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -25,6 +26,18 @@ public static partial class ImUi {
     public static void TextMuted(string text) {
         using (ImRaii.PushColor(ImGuiCol.Text, MutedTextColor))
             ImGui.TextUnformatted(text);
+    }
+
+    /// <summary>Text that copies itself to the clipboard when clicked (hand cursor on hover).</summary>
+    public static void TextCopyable(string text, string copiedMessage = "Copied to clipboard") {
+        ImGui.Text(text);
+        if (!ImGui.IsItemHovered()) return;
+
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        if (ImGui.IsItemClicked()) {
+            ImGui.SetClipboardText(text);
+            ZuneCommonServices.Notifications.AddNotification(new Notification { Content = copiedMessage, Type = NotificationType.Info });
+        }
     }
 
     public static void DrawFontawesomeIconOutlined(FontAwesomeIcon icon, Vector4 outline, Vector4 iconColor) {

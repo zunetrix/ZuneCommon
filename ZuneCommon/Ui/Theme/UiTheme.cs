@@ -40,12 +40,7 @@ public class UiTheme {
 
     /// <summary>Accepts the compressed export string or raw JSON (optionally wrapped in a ``` code block).</summary>
     public static UiTheme ImportFromString(string input) {
-        if (string.IsNullOrWhiteSpace(input))
-            throw new ArgumentException("Theme import string is empty.");
-
-        input = Regex.Replace(input.Trim(), @"^```[a-zA-Z]*\r?\n?|```$", string.Empty, RegexOptions.Multiline).Trim();
-        var json = input.StartsWith('{') && input.EndsWith('}') ? input : DecompressFromBase64(input);
-
+        var json = DecodeImportString(input);
         var theme = JsonConvert.DeserializeObject<UiTheme>(json, JsonSettings) ?? throw new ArgumentException("Invalid theme data.");
         theme.Id = Guid.NewGuid().ToString();
         if (string.IsNullOrWhiteSpace(theme.Name))
@@ -55,6 +50,15 @@ public class UiTheme {
             .Where(kv => ThemeManager.IsSupportedStyleVar(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         return theme;
+    }
+
+    /// <summary>The JSON inside an import string: strips a ``` code block, then decompresses unless it is raw JSON.</summary>
+    private static string DecodeImportString(string input) {
+        if (string.IsNullOrWhiteSpace(input))
+            throw new ArgumentException("Theme import string is empty.");
+
+        input = Regex.Replace(input.Trim(), @"^```[a-zA-Z]*\r?\n?|```$", string.Empty, RegexOptions.Multiline).Trim();
+        return input.StartsWith('{') && input.EndsWith('}') ? input : DecompressFromBase64(input);
     }
 
     // export format: indented JSON, gzip, base64

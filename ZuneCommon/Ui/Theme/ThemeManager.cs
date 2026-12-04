@@ -20,22 +20,37 @@ public static class ThemeManager {
     public static readonly UiTheme DefaultTheme = new() { Id = DefaultThemeId, Name = "Dalamud (Default)", IsBuiltIn = true };
 
     private static IThemeStore? _store;
+    private static IReadOnlyList<UiTheme> _pluginThemes = [];
+    private static string _fallbackThemeId = DefaultThemeId;
 
     // Dalamud style colors captured before any theme push (shown by the editor for non-overridden colors)
     private static readonly Vector4[] BaseColors = new Vector4[(int)ImGuiCol.Count];
     private static int _baseColorsFrame = -1;
 
-    public static void Initialize(IThemeStore store) => _store = store;
+    /// <param name="store">Selected theme id and the user's custom themes (usually the configuration).</param>
+    /// <param name="pluginThemes">
+    /// Extra read-only themes of the plugin, listed first after the Dalamud default (e.g. the plugin's own look).
+    /// Their ids must start with <see cref="UiTheme.BuiltInPrefix"/> and they must have <see cref="UiTheme.IsBuiltIn"/> set.
+    /// </param>
+    /// <param name="fallbackThemeId">Theme used when the selected id is empty or unknown. Default: <see cref="DefaultThemeId"/>.</param>
+    public static void Initialize(IThemeStore store, IEnumerable<UiTheme>? pluginThemes = null, string? fallbackThemeId = null) {
+        _store = store;
+        _pluginThemes = pluginThemes?.ToList() ?? [];
+        _fallbackThemeId = fallbackThemeId ?? DefaultThemeId;
+    }
 
-    public static IEnumerable<UiTheme> BuiltIn => BuiltInThemes.All.Prepend(DefaultTheme);
+    /// <summary>Theme used when nothing (or an unknown id) is selected, and after the selected custom theme is deleted.</summary>
+    public static string FallbackThemeId => _fallbackThemeId;
 
-    public static UiTheme Current => _store == null ? DefaultTheme : Find(_store.SelectedThemeId) ?? DefaultTheme;
+    public static IEnumerable<UiTheme> BuiltIn => _pluginThemes.Prepend(DefaultTheme).Concat(BuiltInThemes.All);
+
+    public static UiTheme Current => (_store == null ? null : Find(_store.SelectedThemeId)) ?? Find(_fallbackThemeId) ?? DefaultTheme;
 
     public static UiTheme? Find(string? id) {
         if (string.IsNullOrEmpty(id)) return null;
         if (id == DefaultThemeId) return DefaultTheme;
         if (id.StartsWith(UiTheme.BuiltInPrefix, StringComparison.Ordinal))
-            return BuiltInThemes.All.FirstOrDefault(t => t.Id == id);
+            return _pluginThemes.FirstOrDefault(t => t.Id == id) ?? BuiltInThemes.All.FirstOrDefault(t => t.Id == id);
         return _store?.CustomThemes.FirstOrDefault(t => t.Id == id);
     }
 

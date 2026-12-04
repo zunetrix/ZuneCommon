@@ -11,3 +11,13 @@ public interface IThemeStore {
 
     IReadOnlyList<UiTheme> CustomThemes { get; }
 }
+
+/// <summary>
+/// A theme store <see cref="ThemeEditor"/> can change. A configuration usually implements it with a
+/// <c>SelectedThemeId</c> property and a <c>List&lt;UiTheme&gt;</c> exposed through both interfaces.
+/// </summary>
+public interface IEditableThemeStore : IThemeStore {
+    new string SelectedThemeId { get; set; }
+
+    new IList<UiTheme> CustomThemes { get; }
+}

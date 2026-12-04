@@ -26,6 +26,9 @@ SOFTWARE.
 using System;
 using System.Text;
 
+using Dalamud.Game.Text;
+using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Memory;
 
 using FFXIVClientStructs.FFXIV.Client.System.String;
@@ -47,6 +50,9 @@ public static class Chat {
 
     /// <summary>Prefix of <see cref="Print"/> / <see cref="PrintError"/> messages, e.g. "[MoP]". Set once by the plugin.</summary>
     public static string PrintPrefix { get; set; } = string.Empty;
+
+    /// <summary>UIColor row of the prefix (45 = light blue).</summary>
+    public static ushort PrintPrefixColor { get; set; } = 45;
 
     /// <summary>
     /// Queues the message to be sent on the next framework tick; safe to call from any thread.
@@ -104,16 +110,36 @@ public static class Chat {
         return sanitised;
     }
 
-    /// <summary>Prints a message to the local chat log only (nothing is sent to the server).</summary>
-    public static void Print(string message) {
-        ZuneCommonServices.ChatGui.Print(WithPrefix(message));
+    /// <summary>Prints a message to the local chat log only (nothing is sent to the server), as an echo with the colored prefix.</summary>
+    public static void Print(string message) => Print(new SeString(new TextPayload(message)));
+
+    /// <inheritdoc cref="Print(string)"/>
+    public static void Print(SeString message) {
+        ZuneCommonServices.ChatGui.Print(new XivChatEntry {
+            Type = XivChatType.Echo,
+            Message = WithPrefix(message),
+        });
+    }
+
+    /// <inheritdoc cref="Print(string)"/>
+    public static void Print(SeStringBuilder message) => Print(message.BuiltString);
+
+    /// <inheritdoc cref="Print(string)"/>
+    public static void Print(StringBuilder? message) {
+        if (message != null)
+            Print(message.ToString());
     }
 
     /// <summary>Prints an error to the local chat log only (nothing is sent to the server).</summary>
-    public static void PrintError(string message) {
+    public static void PrintError(string message) => PrintError(new SeString(new TextPayload(message)));
+
+    /// <inheritdoc cref="PrintError(string)"/>
+    public static void PrintError(SeString message) {
         ZuneCommonServices.ChatGui.PrintError(WithPrefix(message));
     }
 
-    private static string WithPrefix(string message) =>
-        string.IsNullOrEmpty(PrintPrefix) ? message : $"{PrintPrefix} {message}";
+    private static SeString WithPrefix(SeString message) =>
+        string.IsNullOrEmpty(PrintPrefix)
+            ? message
+            : new SeStringBuilder().AddUiForeground($"{PrintPrefix} ", PrintPrefixColor).Append(message).Build();
 }

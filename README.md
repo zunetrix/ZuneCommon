@@ -12,8 +12,8 @@ It is consumed as a **git submodule** and built from source with the plugin. It 
 | `ZuneCommon.Ipc` | `Ipc/` | `IpcBus<TMessage, TType>`, `IIpcTransport` (TinyIpc on Windows, XivIpc on Linux/Wine), `IpcTransportFactory`, `IpcHandleAttribute`, `IpcSerializer` |
 | `ZuneCommon.Game` | `Game/` | `Chat` (send chat/commands through FFXIVClientStructs: `SendMessage` queues to the next tick from any thread, `SendMessageNow` runs on the framework thread; `Print`/`PrintError` to the local log), `ChatCommandRouter` (chat messages → command handlers) |
 | `ZuneCommon.Extensions` | `Extensions/` | General extensions (List, String, Enumerable, Json, Dictionary, Comparable, ...) and Dalamud ones (`XivChatType`, `IGameObject`, `ITextureProvider`, `SeString`, `ImVector`) |
-| `ZuneCommon.Util` | `Util/` | `Coroutine` (run on framework ticks, wait for conditions) |
-| `ZuneCommon.Ui` | `Ui/` | `WindowManager`, `ThemedWindow`, `Widget`/`WidgetManager` pages, `PageHeader`, `SidebarNav`, `ThemeManager`/`UiTheme`/`BuiltInThemes`, the `ImUi` component library, `Style` |
+| `ZuneCommon.Util` | `Util/` | `Coroutine` (run on framework ticks, wait for conditions), `WindowsApi` (open files/folders/links, user32/dwmapi interop, monitors) |
+| `ZuneCommon.Ui` | `Ui/` | `WindowManager`, `ThemedWindow`, `Widget`/`WidgetManager` pages, `PageHeader`, `SidebarNav`, `ThemeManager`/`UiTheme`/`BuiltInThemes`, the `ImUi` component library, `Style`, `FileDialogService` (shared ImGui file dialog with pinned folders), `NativeFileDialogs`/`FolderPicker` (Windows dialogs on an STA thread) |
 
 All UI types share the `ZuneCommon.Ui` namespace, so one `using` is enough.
 

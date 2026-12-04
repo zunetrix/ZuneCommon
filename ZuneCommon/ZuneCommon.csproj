@@ -5,6 +5,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Microsoft.Win32 Open/SaveFileDialog used by NativeFileDialogs -->
+    <UseWpf>true</UseWpf>
     <RootNamespace>ZuneCommon</RootNamespace>
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>

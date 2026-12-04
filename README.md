@@ -10,6 +10,9 @@ It is consumed as a **git submodule** and built from source with the plugin. It 
 | `ZuneCommon` | `/` | `ZuneCommonServices`: Dalamud services for the library's static helpers |
 | `ZuneCommon.Hosting` | `Hosting/` | `PluginHost`, `IHostedService`, `IFrameworkTickable`, DI helpers (`AddDalamudServices`, `AddHostedSingleton`, ...) |
 | `ZuneCommon.Ipc` | `Ipc/` | `IpcBus<TMessage, TType>`, `IIpcTransport` (TinyIpc on Windows, XivIpc on Linux/Wine), `IpcTransportFactory`, `IpcHandleAttribute`, `IpcSerializer` |
+| `ZuneCommon.Game` | `Game/` | `Chat` (send chat/commands through FFXIVClientStructs: `SendMessage` queues to the next tick from any thread, `SendMessageNow` runs on the framework thread; `Print`/`PrintError` to the local log), `ChatCommandRouter` (chat messages → command handlers) |
+| `ZuneCommon.Extensions` | `Extensions/` | General extensions (List, String, Enumerable, Json, Dictionary, Comparable, ...) and Dalamud ones (`XivChatType`, `IGameObject`, `ITextureProvider`, `SeString`, `ImVector`) |
+| `ZuneCommon.Util` | `Util/` | `Coroutine` (run on framework ticks, wait for conditions) |
 | `ZuneCommon.Ui` | `Ui/` | `WindowManager`, `ThemedWindow`, `Widget`/`WidgetManager` pages, `PageHeader`, `SidebarNav`, `ThemeManager`/`UiTheme`/`BuiltInThemes`, the `ImUi` component library, `Style` |
 
 All UI types share the `ZuneCommon.Ui` namespace, so one `using` is enough.
@@ -23,13 +26,20 @@ All UI types share the `ZuneCommon.Ui` namespace, so one `using` is enough.
    The relative URL resolves next to the plugin's own GitHub remote.
 2. Reference the project from the plugin's `.csproj`:
    ```xml
-   <!-- Override ZuneCommonDir to build against another checkout: -p:ZuneCommonDir=D:/workspace/ZuneCommon/ -->
+   <!-- Submodule at <repo>/ZuneCommon; without it, falls back to a sibling checkout (<workspace>/ZuneCommon)
+        with a build warning. Override ZuneCommonDir to use another checkout: -p:ZuneCommonDir=D:/workspace/ZuneCommon/
+        (XML comments cannot contain a double dash, so do not write submodule flags here) -->
    <PropertyGroup>
-     <ZuneCommonDir Condition="'$(ZuneCommonDir)' == ''">$(MSBuildThisFileDirectory)..\ZuneCommon\</ZuneCommonDir>
+     <ZuneCommonDir Condition="'$(ZuneCommonDir)' == '' and Exists('$(MSBuildThisFileDirectory)..\ZuneCommon\ZuneCommon\ZuneCommon.csproj')">$(MSBuildThisFileDirectory)..\ZuneCommon\</ZuneCommonDir>
+     <ZuneCommonFallback Condition="'$(ZuneCommonDir)' == ''">true</ZuneCommonFallback>
+     <ZuneCommonDir Condition="'$(ZuneCommonDir)' == ''">$(MSBuildThisFileDirectory)..\..\ZuneCommon\</ZuneCommonDir>
    </PropertyGroup>
    <ItemGroup>
      <ProjectReference Include="$(ZuneCommonDir)ZuneCommon\ZuneCommon.csproj" />
    </ItemGroup>
+   <Target Name="WarnZuneCommonFallback" BeforeTargets="Build" Condition="'$(ZuneCommonFallback)' == 'true'">
+     <Warning Text="ZuneCommon submodule not found; building against the sibling checkout $(ZuneCommonDir)." />
+   </Target>
    ```
    `TinyIpc`, `XivIpc`, `protobuf-net` and `Microsoft.Extensions.DependencyInjection.Abstractions` come in transitively. If the plugin also references them directly, keep the same versions.
 3. In the plugin constructor:
@@ -54,6 +64,11 @@ Clone plugins with `git clone --recursive`. In an existing clone, run `git submo
 
 - No dependency on any plugin: no `Plugin`, `Configuration`, `DalamudApi` or resources of a plugin. A plugin passes what the library needs through constructor parameters or small interfaces (`IThemeStore`, `IDetachedPageStore`).
 - Classes with a constructor take Dalamud services as parameters (e.g. `IPluginLog`). Static helpers use `ZuneCommonServices`.
+- Moving code here: delete the plugin's copy in the same change. Two public extension methods with the same
+  signature in imported namespaces make every call ambiguous.
+- Types stored in a plugin configuration (e.g. `UiTheme`) can move here safely: Dalamud loads configs without
+  type-name handling, so the old `"$type"` assembly names are ignored. Never read a config with
+  `TypeNameHandling` other than `None`, and declare config properties with the concrete type they hold.
 - No user-facing strings that need translation. Callers pass translated text (e.g. `Func<string>` titles).
 - Breaking changes affect both plugins. Keep the API stable, or update both plugins in the same round.
 - Code style: see `.editorconfig` (K&R braces, 4 spaces, LF). Everything in English.

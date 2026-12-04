@@ -5,12 +5,14 @@ using Dalamud.Plugin.Services;
 namespace ZuneCommon;
 
 /// <summary>
-/// Dalamud services used by the static helpers of this library (ImUi, ThemeManager...).
+/// Dalamud services used by the static helpers of this library (ImUi, Chat, Coroutine...).
 /// Classes with a constructor take what they need as parameters instead.
 /// Call <see cref="Initialize"/> once, at the start of the plugin constructor.
 /// </summary>
 public sealed class ZuneCommonServices {
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
 
     public static void Initialize(IDalamudPluginInterface pluginInterface) => pluginInterface.Create<ZuneCommonServices>();
 }

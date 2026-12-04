@@ -7,6 +7,7 @@ using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using ZuneCommon.Extensions;
 
 namespace ZuneCommon.Ui;
 

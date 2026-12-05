@@ -7,8 +7,8 @@ using System.Text;
 
 namespace ZuneCommon.Util;
 
-/// <summary>Shell helpers (open files, folders, links) and user32/dwmapi/psapi interop.</summary>
-public static class WindowsApi {
+/// <summary>Shell helpers (open files, folders, links) and user32/dwmapi/psapi/kernel32/ntdll interop.</summary>
+public static unsafe class WindowsApi {
     public const int WM_CLOSE = 0x10;
     public const uint MAPVK_VK_TO_VSC = 0;
     public const uint WM_KEYDOWN = 0x0100;
@@ -245,6 +245,112 @@ public static class WindowsApi {
                 process.Dispose();
             }
         }
+    }
+
+    #endregion
+
+    #region Handles
+
+    /// <summary>Pseudo-handle for the current process, as returned by GetCurrentProcess.</summary>
+    public static readonly nint CurrentProcessHandle = -1;
+
+    /// <summary>NTSTATUS: the buffer is too small; the call reports the size it needs.</summary>
+    public const uint STATUS_INFO_LENGTH_MISMATCH = 0xC0000004;
+
+    /// <summary>PROCESSINFOCLASS ProcessHandleInformation (Windows 8+): the handles of one process only.</summary>
+    public const int ProcessHandleInformation = 51;
+
+    /// <summary>OBJECT_INFORMATION_CLASS ObjectNameInformation: the object's name.</summary>
+    public const int ObjectNameInformation = 1;
+
+    /// <summary>OBJECT_INFORMATION_CLASS ObjectTypeInformation: the object's type name ("Mutant", "File", "Event"...).</summary>
+    public const int ObjectTypeInformation = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_HANDLE_TABLE_ENTRY_INFO {
+        public nint HandleValue;
+        public nuint HandleCount;
+        public nuint PointerCount;
+        public uint GrantedAccess;
+        public uint ObjectTypeIndex;
+        public uint HandleAttributes;
+        public uint Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_HANDLE_SNAPSHOT_INFORMATION {
+        public nuint NumberOfHandles;
+        public nuint Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct UNICODE_STRING {
+        /// <summary>Length in bytes, without the terminating null.</summary>
+        public ushort Length;
+        public ushort MaximumLength;
+        public byte* Buffer;
+    }
+
+    /// <summary>Undocumented ntdll API. Returns an NTSTATUS (negative on failure).</summary>
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    public static extern int NtQueryInformationProcess(nint processHandle, int processInformationClass, void* processInformation, uint processInformationLength, uint* returnLength);
+
+    /// <summary>Partly undocumented ntdll API. Returns an NTSTATUS (negative on failure).</summary>
+    [DllImport("ntdll.dll", ExactSpelling = true)]
+    public static extern int NtQueryObject(nint handle, int objectInformationClass, void* objectInformation, uint objectInformationLength, uint* returnLength);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseHandle(nint handle);
+
+    /// <summary>Lists every handle the current process holds. Empty if the query fails.</summary>
+    public static List<nint> EnumCurrentProcessHandles() {
+        var handles = new List<nint>();
+        // 32 KB to start; on STATUS_INFO_LENGTH_MISMATCH the call reports the size it needs.
+        uint bufferSize = 0x8000;
+
+        while (true) {
+            var buffer = new byte[bufferSize];
+            fixed (byte* pbuf = buffer) {
+                var snapshot = (PROCESS_HANDLE_SNAPSHOT_INFORMATION*)pbuf;
+                uint retSize = 0;
+                var status = NtQueryInformationProcess(CurrentProcessHandle, ProcessHandleInformation, pbuf, bufferSize, &retSize);
+
+                if ((uint)status == STATUS_INFO_LENGTH_MISMATCH) {
+                    bufferSize = retSize;
+                    continue;
+                }
+
+                if (status >= 0) {
+                    // The entries follow the snapshot header.
+                    var entries = (PROCESS_HANDLE_TABLE_ENTRY_INFO*)(snapshot + 1);
+                    for (nuint i = 0; i < snapshot->NumberOfHandles; ++i)
+                        handles.Add(entries[i].HandleValue);
+                }
+                return handles;
+            }
+        }
+    }
+
+    /// <summary>Type name of a kernel object ("Mutant", "File", "Event"...), or an empty string.</summary>
+    public static string GetObjectTypeName(nint handle) => QueryObjectString(handle, ObjectTypeInformation);
+
+    /// <summary>Name of a kernel object, or an empty string when it has none or the query fails.</summary>
+    public static string GetObjectName(nint handle) => QueryObjectString(handle, ObjectNameInformation);
+
+    private static string QueryObjectString(nint handle, int infoClass) {
+        // Both results start with a UNICODE_STRING whose buffer lies inside this block.
+        const uint bufferSize = 1024;
+        var buffer = new byte[bufferSize];
+        fixed (byte* pbuf = buffer) {
+            uint retSize = 0;
+            if (NtQueryObject(handle, infoClass, pbuf, bufferSize, &retSize) >= 0) {
+                var str = (UNICODE_STRING*)pbuf;
+                if (str->Buffer != null)
+                    return Encoding.Unicode.GetString(str->Buffer, str->Length);
+            }
+        }
+        return string.Empty;
     }
 
     #endregion

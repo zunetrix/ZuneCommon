@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
 using Microsoft.Extensions.DependencyInjection;
+
+using ZuneCommon.Ipc;
 
 namespace ZuneCommon.Hosting;
 
@@ -63,5 +66,25 @@ public static class ServiceCollectionExtensions {
         where T : class, IFrameworkTickable {
         services.AddSingleton<T>();
         return services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<T>());
+    }
+
+    /// <summary>
+    /// Registers <typeparamref name="T"/> as a singleton and also as <see cref="IIpcHandler"/> (same instance),
+    /// so the plugin can hand every handler to <see cref="IpcBus{TMessage, TType}.RegisterHandlers(IEnumerable{IIpcHandler})"/>.
+    /// </summary>
+    public static IServiceCollection AddIpcHandler<T>(this IServiceCollection services)
+        where T : class, IIpcHandler {
+        services.AddSingleton<T>();
+        return services.AddSingleton<IIpcHandler>(sp => sp.GetRequiredService<T>());
+    }
+
+    /// <summary>
+    /// Registers <typeparamref name="T"/>, built by <paramref name="factory"/>, as a singleton and also as
+    /// <see cref="IIpcHandler"/> (same instance). For handlers that are not yet built by constructor injection.
+    /// </summary>
+    public static IServiceCollection AddIpcHandler<T>(this IServiceCollection services, Func<IServiceProvider, T> factory)
+        where T : class, IIpcHandler {
+        services.AddSingleton(factory);
+        return services.AddSingleton<IIpcHandler>(sp => sp.GetRequiredService<T>());
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
@@ -25,7 +26,8 @@ public sealed class IpcBus<TMessage, TType> : IDisposable
     private readonly Channel<(byte[] data, bool includeSelf)> _channel =
         Channel.CreateUnbounded<(byte[], bool)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _cts = new();
-    private readonly Dictionary<TType, Action<TMessage>> _handlers = new();
+    // Concurrent: handlers may be registered while the transport already delivers messages.
+    private readonly ConcurrentDictionary<TType, Action<TMessage>> _handlers = new();
 
     public bool IsAvailable => _transport.IsAvailable;
 
@@ -64,6 +66,12 @@ public sealed class IpcBus<TMessage, TType> : IDisposable
             var handler = (Action<TMessage>)Delegate.CreateDelegate(typeof(Action<TMessage>), instance, method);
             RegisterHandler(type, handler);
         }
+    }
+
+    /// <summary>Registers the <see cref="IpcHandleAttribute"/> methods of every handler (see <see cref="RegisterHandlers(object)"/>).</summary>
+    public void RegisterHandlers(IEnumerable<IIpcHandler> handlers) {
+        foreach (var handler in handlers)
+            RegisterHandlers((object)handler);
     }
 
     /// <summary>

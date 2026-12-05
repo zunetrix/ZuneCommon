@@ -51,6 +51,15 @@ public static class ServiceCollectionExtensions {
     }
 
     /// <summary>
+    /// Lets a class take <see cref="Lazy{T}"/> of a service and resolve it on first use. For a dependency
+    /// that would close a cycle: two services that call each other, but not from their constructors.
+    /// </summary>
+    public static IServiceCollection AddLazyResolution(this IServiceCollection services) {
+        services.AddTransient(typeof(Lazy<>), typeof(LazyService<>));
+        return services;
+    }
+
+    /// <summary>
     /// Registers <typeparamref name="T"/> as a singleton and also as <see cref="IHostedService"/>
     /// (same instance), so <see cref="PluginHost"/> starts and stops it.
     /// </summary>

@@ -1,11 +1,14 @@
 using System.Numerics;
 
+using Dalamud.Interface.Utility;
+
 namespace ZuneCommon.Ui;
 
 // constant components/colors that are not customizable
 public static class Style {
     public static ColorPalette Colors = new();
     public static ComponentsPalette Components = new();
+    public static DimensionsPalette Dimensions = new();
 }
 
 public class ComponentsPalette {
@@ -108,11 +111,20 @@ public class ComponentsPalette {
     public Vector4 ButtonDiscordActive = new Vector4(0.34509805f, 0.39607847f, 0.9490197f, 0.86666673f); // #5865F2DD
     public Vector4 ButtonDiscordHovered = new Vector4(0.34509805f, 0.39607847f, 0.9490197f, 0.6666667f); // #5865F2AA
 
+    public Vector4 ButtonKofiNormal = new Vector4(1f, 0.35686275f, 0.36862746f, 1f);               // #FF5B5E
+    public Vector4 ButtonKofiActive = new Vector4(1f, 0.35686275f, 0.36862746f, 0.86666673f);      // #FF5B5EDD
+    public Vector4 ButtonKofiHovered = new Vector4(1f, 0.35686275f, 0.36862746f, 0.6666667f);      // #FF5B5EAA
+
     public Vector4 ButtonWebsiteNormal = new Vector4(0.08627451f, 0.6431373f, 0.7803922f, 1f);               // #16A4C7
     public Vector4 ButtonWebsiteActive = new Vector4(0.08627451f, 0.6431373f, 0.7803922f, 0.86666673f);      // #16A4C7DD
     public Vector4 ButtonWebsiteHovered = new Vector4(0.08627451f, 0.6431373f, 0.7803922f, 0.6666667f);      // #16A4C7AA
 
     public Vector4 TooltipBorderColor = new Vector4(1.0f, 0.64705884f, 0.0f, 1.0f);  // #FFA500
+}
+
+public class DimensionsPalette {
+    // Properties, so the global scale is read when used (it can still be 0 when this class is constructed)
+    public Vector2 ButtonLarge => ImGuiHelpers.ScaledVector2(45.5f, 25);
 }
 
 public class ColorPalette {

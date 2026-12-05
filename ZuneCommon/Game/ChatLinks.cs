@@ -7,7 +7,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 namespace ZuneCommon.Game;
 
 /// <summary>
-/// Clickable links in chat messages: <see cref="Register"/> an action once, then add it to messages with
+/// Clickable links in chat messages: <see cref="Register(Action)"/> an action once, then add it to messages with
 /// <see cref="ChatLinkExtensions.AddLink"/>.
 /// <para>
 /// Every link keeps a handler registered in Dalamud until <see cref="Remove"/> or <see cref="RemoveAll"/> (call it on

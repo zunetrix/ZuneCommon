@@ -48,7 +48,7 @@ public static class Chat {
     // the entities the chat box itself accepts (same mask as XivCommon)
     private const AllowedEntities ChatBoxEntities = (AllowedEntities)0x27F;
 
-    /// <summary>Prefix of <see cref="Print"/> / <see cref="PrintError"/> messages, e.g. "[MoP]". Set once by the plugin.</summary>
+    /// <summary>Prefix of <see cref="Print(SeString)"/> / <see cref="PrintError(SeString)"/> messages, e.g. "[MoP]". Set once by the plugin.</summary>
     public static string PrintPrefix { get; set; } = string.Empty;
 
     /// <summary>UIColor row of the prefix (45 = light blue).</summary>

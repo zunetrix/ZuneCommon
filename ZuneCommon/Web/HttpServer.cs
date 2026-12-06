@@ -18,7 +18,7 @@ using ZuneCommon.Web.WebSockets;
 namespace ZuneCommon.Web;
 
 public sealed class HttpServerOptions {
-    /// <summary>Loopback by default: remote callers come in through a tunnel (<see cref="RemoteControl.TunnelService"/>).</summary>
+    /// <summary>Loopback by default: remote callers come in through a tunnel (<see cref="TunnelService"/>).</summary>
     public IPAddress Address { get; init; } = IPAddress.Loopback;
 
     /// <summary>0 binds any free port; read it back from <see cref="HttpServer.Port"/>.</summary>

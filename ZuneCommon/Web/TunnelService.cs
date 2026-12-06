@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ZuneCommon.RemoteControl;
+namespace ZuneCommon.Web;
 
 public enum TunnelStatus {
     Stopped,

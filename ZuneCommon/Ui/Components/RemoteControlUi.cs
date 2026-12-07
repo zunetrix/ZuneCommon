@@ -210,12 +210,12 @@ public static class RemoteControlUi {
         var committed = ImGui.IsItemDeactivatedAfterEdit();
 
         if (ImGui.Button(text.CloudflarePreset + "##TunnelPresetCloudflare")) {
-            command = CloudflarePresetCommand;
+            command = Web.TunnelService.ResolvePresetCommand(CloudflarePresetCommand);
             committed = true;
         }
         ImGui.SameLine();
         if (ImGui.Button(text.NgrokPreset + "##TunnelPresetNgrok")) {
-            command = NgrokPresetCommand;
+            command = Web.TunnelService.ResolvePresetCommand(NgrokPresetCommand);
             committed = true;
         }
 

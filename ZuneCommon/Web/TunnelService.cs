@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -66,7 +67,7 @@ public sealed class TunnelService : IDisposable {
             return null;
 
         var psi = new ProcessStartInfo {
-            FileName = binary,
+            FileName = ResolveExecutable(binary) ?? binary,
             Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -108,6 +109,101 @@ public sealed class TunnelService : IDisposable {
         return firstSpace < 0
             ? (trimmed, string.Empty)
             : (trimmed[..firstSpace], trimmed[(firstSpace + 1)..].TrimStart());
+    }
+
+    /// <summary>
+    /// Prepares a preset command (e.g. <c>cloudflared tunnel --url ...</c>) for this machine: the bare executable
+    /// name is kept when it is on the game's PATH, otherwise it is replaced by its quoted full path when found
+    /// (registry PATH or a common install folder). Unchanged when the executable is not found.
+    /// </summary>
+    public static string ResolvePresetCommand(string command) {
+        var (binary, arguments) = SplitCommand(command);
+        if (string.IsNullOrEmpty(binary) || IsExplicitPath(binary))
+            return command;
+
+        if (FindOnPath(binary, ProcessPath()) != null)
+            return command;
+
+        var full = ResolveExecutable(binary);
+        if (full == null)
+            return command;
+
+        return arguments.Length == 0 ? $"\"{full}\"" : $"\"{full}\" {arguments}";
+    }
+
+    /// <summary>
+    /// Full path of a bare executable name (no directory): searched in the process PATH, the machine and user PATH
+    /// from the registry, then common install folders. The game inherits its environment from the launcher, so a
+    /// tool installed after the launcher started (e.g. via winget) is missing from the process PATH although a new
+    /// terminal finds it. Returns null when <paramref name="binary"/> has a directory or is not found.
+    /// </summary>
+    public static string? ResolveExecutable(string binary) {
+        if (string.IsNullOrWhiteSpace(binary) || IsExplicitPath(binary))
+            return null;
+
+        var sources = new List<string?>();
+        sources.AddRange(ProcessPath());
+        try {
+            sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine));
+            sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User));
+        } catch {
+            // registry not readable: process PATH and install folders only
+        }
+        sources.Add(string.Join(Path.PathSeparator, CommonInstallFolders(binary)));
+
+        return FindOnPath(binary, sources);
+    }
+
+    private static bool IsExplicitPath(string binary) =>
+        Path.IsPathRooted(binary)
+        || binary.IndexOfAny(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0;
+
+    private static IEnumerable<string?> ProcessPath() => new[] { Environment.GetEnvironmentVariable("PATH") };
+
+    private static IEnumerable<string> CommonInstallFolders(string binary) {
+        var name = Path.GetFileNameWithoutExtension(binary);
+        var roots = new[] {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        };
+        foreach (var root in roots) {
+            if (!string.IsNullOrEmpty(root))
+                yield return Path.Combine(root, name);
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrEmpty(localAppData))
+            yield return Path.Combine(localAppData, "Microsoft", "WinGet", "Links");
+    }
+
+    private static string? FindOnPath(string binary, IEnumerable<string?> pathSources) {
+        var candidates = Path.HasExtension(binary)
+            ? new[] { binary }
+            : new[] { binary + ".exe", binary + ".cmd", binary + ".bat", binary };
+
+        foreach (var source in pathSources) {
+            if (string.IsNullOrEmpty(source))
+                continue;
+
+            foreach (var rawDir in source.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)) {
+                var dir = Environment.ExpandEnvironmentVariables(rawDir.Trim().Trim('"'));
+                if (dir.Length == 0)
+                    continue;
+
+                foreach (var name in candidates) {
+                    try {
+                        var full = Path.Combine(dir, name);
+                        if (File.Exists(full))
+                            return full;
+                    } catch {
+                        // invalid characters in a PATH entry: skip it
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     private async Task MonitorOutputAsync() {

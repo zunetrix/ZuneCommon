@@ -69,7 +69,7 @@ public sealed class RemoteControlUiText {
     /// <summary>{0} = executable name.</summary>
     public string TunnelExecutableNotFound { get; init; } =
         "{0} was not found on the PATH. Install it, or replace {0} with the executable's full path in quotes, " +
-        "e.g. \"D:\\Tools\\{0}.exe\" tunnel ...";
+        "e.g. \"D:\\Tools\\{0}.exe\" tunnel ... (Linux/Wine: \"Z:\\usr\\bin\\{0}\" tunnel ...)";
 }
 
 /// <summary>

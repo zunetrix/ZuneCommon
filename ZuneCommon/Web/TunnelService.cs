@@ -137,10 +137,13 @@ public sealed class TunnelService : IDisposable {
     }
 
     /// <summary>
-    /// Full path of a bare executable name (no directory), searched only in the PATH directories: the process PATH,
-    /// then the machine and user PATH from the registry. The game inherits its environment from the launcher, so a
-    /// tool installed after the launcher started (e.g. via winget) is missing from the process PATH although a new
-    /// terminal finds it. Returns null when <paramref name="binary"/> has a directory or is not on the PATH.
+    /// Full path of a bare executable name (no directory), searched in the process PATH, the machine and user PATH
+    /// from the registry, then the tool's own folder under Program Files (<c>Program Files\cloudflared</c>). The game
+    /// inherits its environment from the launcher, so a tool installed after the launcher started (e.g. via winget)
+    /// is missing from the process PATH although a new terminal finds it.
+    /// Under Wine these are the prefix's Windows paths, not the Linux PATH: a native Linux binary is not found here
+    /// and needs its full path (e.g. <c>"Z:\usr\bin\cloudflared"</c>).
+    /// Returns null when <paramref name="binary"/> has a directory or is not found.
     /// </summary>
     public static string? ResolveExecutable(string binary) {
         if (string.IsNullOrWhiteSpace(binary) || IsExplicitPath(binary))
@@ -152,10 +155,20 @@ public sealed class TunnelService : IDisposable {
             sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine));
             sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User));
         } catch {
-            // registry not readable: process PATH only
+            // registry not readable: process PATH and Program Files only
         }
+        sources.Add(string.Join(Path.PathSeparator, ProgramFilesFolders(binary)));
 
         return FindOnPath(binary, sources);
+    }
+
+    private static IEnumerable<string> ProgramFilesFolders(string binary) {
+        var name = Path.GetFileNameWithoutExtension(binary);
+        foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }) {
+            var root = Environment.GetFolderPath(folder);
+            if (!string.IsNullOrEmpty(root))
+                yield return Path.Combine(root, name);
+        }
     }
 
     /// <summary>
@@ -242,7 +255,7 @@ public sealed class TunnelService : IDisposable {
     private static string? FindOnPath(string binary, IEnumerable<string?> pathSources) {
         var candidates = Path.HasExtension(binary)
             ? new[] { binary }
-            : new[] { binary + ".exe" };
+            : new[] { binary + ".exe", binary };
 
         foreach (var source in pathSources) {
             if (string.IsNullOrEmpty(source))

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -65,6 +66,10 @@ public sealed class RemoteControlUiText {
     /// <summary>{0} = number of processes stopped.</summary>
     public string StopExternalTunnelDone { get; init; } = "Stopped {0} tunnel process(es)";
     public string StopExternalTunnelNone { get; init; } = "No external tunnel process found";
+    /// <summary>{0} = executable name.</summary>
+    public string TunnelExecutableNotFound { get; init; } =
+        "{0} was not found on the PATH. Install it, or replace {0} with the executable's full path in quotes, " +
+        "e.g. \"D:\\Tools\\{0}.exe\" tunnel ...";
 }
 
 /// <summary>
@@ -78,6 +83,7 @@ public static class RemoteControlUi {
 
     private static string? _stopExternalResult;
     private static DateTime _stopExternalResultUntil;
+    private static string? _presetNotOnPath;
 
     public static ServiceState StateOf(TunnelService? tunnel) => tunnel?.Status switch {
         TunnelStatus.Running => ServiceState.Ok,
@@ -231,19 +237,28 @@ public static class RemoteControlUi {
                 committed = true;
         }
 
-        if (ImGui.Button(text.CloudflarePreset + "##TunnelPresetCloudflare")) {
-            command = Web.TunnelService.ResolvePresetCommand(CloudflarePresetCommand);
-            committed = true;
-        }
+        string? preset = null;
+        if (ImGui.Button(text.CloudflarePreset + "##TunnelPresetCloudflare"))
+            preset = CloudflarePresetCommand;
         ImGui.SameLine();
-        if (ImGui.Button(text.NgrokPreset + "##TunnelPresetNgrok")) {
-            command = Web.TunnelService.ResolvePresetCommand(NgrokPresetCommand);
+        if (ImGui.Button(text.NgrokPreset + "##TunnelPresetNgrok"))
+            preset = NgrokPresetCommand;
+
+        if (preset != null) {
+            _presetNotOnPath = TunnelService.TryResolvePresetCommand(preset, out command) ? null : command;
             committed = true;
         }
 
         if (_stopExternalResult != null && DateTime.UtcNow < _stopExternalResultUntil) {
             ImGui.SameLine();
             ImGui.TextDisabled(_stopExternalResult);
+        }
+
+        // shown until the command is edited
+        if (_presetNotOnPath != null && _presetNotOnPath == command) {
+            var (binary, _) = TunnelService.SplitCommand(command);
+            using (ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudYellow))
+                ImGui.TextWrapped(string.Format(text.TunnelExecutableNotFound, binary));
         }
 
         return committed;

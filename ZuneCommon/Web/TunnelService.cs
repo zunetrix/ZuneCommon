@@ -114,29 +114,33 @@ public sealed class TunnelService : IDisposable {
 
     /// <summary>
     /// Prepares a preset command (e.g. <c>cloudflared tunnel --url ...</c>) for this machine: the bare executable
-    /// name is kept when it is on the game's PATH, otherwise it is replaced by its quoted full path when found
-    /// (registry PATH or a common install folder). Unchanged when the executable is not found.
+    /// name is kept when it is on the game's PATH, otherwise it is replaced by its quoted full path when it is on
+    /// the current Windows PATH (see <see cref="ResolveExecutable"/>).
     /// </summary>
-    public static string ResolvePresetCommand(string command) {
+    /// <returns>False when the executable is not on the PATH: <paramref name="resolved"/> is the command unchanged,
+    /// and the user has to enter the executable's full path.</returns>
+    public static bool TryResolvePresetCommand(string command, out string resolved) {
+        resolved = command;
         var (binary, arguments) = SplitCommand(command);
         if (string.IsNullOrEmpty(binary) || IsExplicitPath(binary))
-            return command;
+            return true;
 
         if (FindOnPath(binary, ProcessPath()) != null)
-            return command;
+            return true;
 
         var full = ResolveExecutable(binary);
         if (full == null)
-            return command;
+            return false;
 
-        return arguments.Length == 0 ? $"\"{full}\"" : $"\"{full}\" {arguments}";
+        resolved = arguments.Length == 0 ? $"\"{full}\"" : $"\"{full}\" {arguments}";
+        return true;
     }
 
     /// <summary>
-    /// Full path of a bare executable name (no directory): searched in the process PATH, the machine and user PATH
-    /// from the registry, then common install folders. The game inherits its environment from the launcher, so a
+    /// Full path of a bare executable name (no directory), searched only in the PATH directories: the process PATH,
+    /// then the machine and user PATH from the registry. The game inherits its environment from the launcher, so a
     /// tool installed after the launcher started (e.g. via winget) is missing from the process PATH although a new
-    /// terminal finds it. Returns null when <paramref name="binary"/> has a directory or is not found.
+    /// terminal finds it. Returns null when <paramref name="binary"/> has a directory or is not on the PATH.
     /// </summary>
     public static string? ResolveExecutable(string binary) {
         if (string.IsNullOrWhiteSpace(binary) || IsExplicitPath(binary))
@@ -148,9 +152,8 @@ public sealed class TunnelService : IDisposable {
             sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine));
             sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User));
         } catch {
-            // registry not readable: process PATH and install folders only
+            // registry not readable: process PATH only
         }
-        sources.Add(string.Join(Path.PathSeparator, CommonInstallFolders(binary)));
 
         return FindOnPath(binary, sources);
     }
@@ -236,27 +239,10 @@ public sealed class TunnelService : IDisposable {
 
     private static IEnumerable<string?> ProcessPath() => new[] { Environment.GetEnvironmentVariable("PATH") };
 
-    private static IEnumerable<string> CommonInstallFolders(string binary) {
-        var name = Path.GetFileNameWithoutExtension(binary);
-        var roots = new[] {
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        };
-        foreach (var root in roots) {
-            if (!string.IsNullOrEmpty(root))
-                yield return Path.Combine(root, name);
-        }
-
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!string.IsNullOrEmpty(localAppData))
-            yield return Path.Combine(localAppData, "Microsoft", "WinGet", "Links");
-    }
-
     private static string? FindOnPath(string binary, IEnumerable<string?> pathSources) {
         var candidates = Path.HasExtension(binary)
             ? new[] { binary }
-            : new[] { binary + ".exe", binary + ".cmd", binary + ".bat", binary };
+            : new[] { binary + ".exe" };
 
         foreach (var source in pathSources) {
             if (string.IsNullOrEmpty(source))

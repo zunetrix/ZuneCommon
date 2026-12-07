@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Colors;
+using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -68,8 +70,9 @@ public sealed class RemoteControlUiText {
     public string StopExternalTunnelNone { get; init; } = "No external tunnel process found";
     /// <summary>{0} = executable name.</summary>
     public string TunnelExecutableNotFound { get; init; } =
-        "{0} was not found on the PATH. Install it, or replace {0} with the executable's full path in quotes, " +
-        "e.g. \"D:\\Tools\\{0}.exe\" tunnel ... (Linux/Wine: \"Z:\\usr\\bin\\{0}\" tunnel ...)";
+        "{0} was not found on the PATH. Install it, or pick its executable with the folder button " +
+        "(or type its full path in quotes, e.g. \"D:\\Tools\\{0}.exe\" tunnel ...; Linux/Wine: \"Z:\\usr\\bin\\{0}\" tunnel ...).";
+    public string BrowseTunnelExecutable { get; init; } = "Select the tunnel executable";
 }
 
 /// <summary>
@@ -84,6 +87,7 @@ public static class RemoteControlUi {
     private static string? _stopExternalResult;
     private static DateTime _stopExternalResultUntil;
     private static string? _presetNotOnPath;
+    private static volatile string? _pickedExecutable;
 
     public static ServiceState StateOf(TunnelService? tunnel) => tunnel?.Status switch {
         TunnelStatus.Running => ServiceState.Ok,
@@ -212,18 +216,41 @@ public static class RemoteControlUi {
 
     /// <summary>
     /// Tunnel command input with the Cloudflare and ngrok presets. <paramref name="command"/> follows the typing;
-    /// returns true when the edit is done (focus left or a preset was picked), the moment to save and restart the tunnel.
+    /// returns true when the edit is done (focus left, a preset or an executable was picked), the moment to save and
+    /// restart the tunnel.
     /// </summary>
-    public static bool TunnelCommandEditor(ref string command, RemoteControlUiText? text = null) {
+    /// <param name="fileDialog">When given, a button lets the user pick the tunnel executable (e.g. not on the PATH).</param>
+    public static bool TunnelCommandEditor(ref string command, RemoteControlUiText? text = null, FileDialogManager? fileDialog = null) {
         text ??= RemoteControlUiText.Default;
 
         ImGui.Text(text.TunnelCommand);
         ImUi.HelpMarker(text.TunnelCommandTooltip);
 
-        var stopWidth = ImGui.GetFrameHeight();
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - stopWidth - ImGui.GetStyle().ItemSpacing.X);
+        var committed = false;
+
+        // the dialog callback runs during the plugin's draw, outside this editor: apply its pick here
+        if (_pickedExecutable != null) {
+            command = WithExecutable(command, _pickedExecutable);
+            _pickedExecutable = null;
+            _presetNotOnPath = null;
+            committed = true;
+        }
+
+        var buttons = fileDialog != null ? 2 : 1;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - buttons * (ImGui.GetFrameHeight() + spacing));
         ImGui.InputText("##TunnelCommand", ref command, 512);
-        var committed = ImGui.IsItemDeactivatedAfterEdit();
+        committed |= ImGui.IsItemDeactivatedAfterEdit();
+
+        if (fileDialog != null) {
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##TunnelBrowse", text.BrowseTunnelExecutable)) {
+                fileDialog.OpenFileDialog(text.BrowseTunnelExecutable, ".exe,.*", (ok, paths) => {
+                    if (ok && paths.Count > 0 && File.Exists(paths[0]))
+                        _pickedExecutable = paths[0];
+                }, 1, CurrentExecutableFolder(command));
+            }
+        }
 
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.PowerOff, "##TunnelStopExternal", text.StopExternalTunnelTooltip)) {
@@ -262,6 +289,35 @@ public static class RemoteControlUi {
         }
 
         return committed;
+    }
+
+    /// <summary>
+    /// <paramref name="command"/> with its executable replaced by <paramref name="executable"/> (quoted). When the
+    /// command has no arguments, those of the matching preset (cloudflared / ngrok) are used.
+    /// </summary>
+    private static string WithExecutable(string command, string executable) {
+        var (_, arguments) = TunnelService.SplitCommand(command);
+        if (arguments.Length == 0) {
+            var name = Path.GetFileNameWithoutExtension(executable);
+            var preset = name.Contains("ngrok", StringComparison.OrdinalIgnoreCase) ? NgrokPresetCommand
+                : name.Contains("cloudflared", StringComparison.OrdinalIgnoreCase) ? CloudflarePresetCommand
+                : null;
+            if (preset != null)
+                arguments = TunnelService.SplitCommand(preset).Arguments;
+        }
+
+        return arguments.Length == 0 ? $"\"{executable}\"" : $"\"{executable}\" {arguments}";
+    }
+
+    /// <summary>Folder of the command's executable when it is a full path, so the dialog opens there.</summary>
+    private static string? CurrentExecutableFolder(string command) {
+        try {
+            var (binary, _) = TunnelService.SplitCommand(command);
+            var folder = Path.IsPathRooted(binary) ? Path.GetDirectoryName(binary) : null;
+            return folder != null && Directory.Exists(folder) ? folder : null;
+        } catch {
+            return null;
+        }
     }
 
     /// <summary>The WebSocket URL for <paramref name="path"/> on a server URL, without a token.</summary>

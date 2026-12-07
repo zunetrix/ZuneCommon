@@ -68,7 +68,7 @@ public sealed class TunnelService : IDisposable {
             return null;
 
         var psi = new ProcessStartInfo {
-            FileName = ResolveExecutable(binary) ?? binary,
+            FileName = binary,
             Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true,

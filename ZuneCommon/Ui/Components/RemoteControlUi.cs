@@ -59,6 +59,12 @@ public sealed class RemoteControlUiText {
     public string TunnelCommandTooltip { get; init; } = "Use {port} as a placeholder for the configured port.";
     public string CloudflarePreset { get; init; } = "Cloudflare preset";
     public string NgrokPreset { get; init; } = "NGROK preset";
+    public string StopExternalTunnelTooltip { get; init; } =
+        "Stop tunnel processes not started by a game client (e.g. started from a terminal or left by a crash),\n" +
+        "then restart the plugin's tunnel. Tunnels of running game clients are kept.";
+    /// <summary>{0} = number of processes stopped.</summary>
+    public string StopExternalTunnelDone { get; init; } = "Stopped {0} tunnel process(es)";
+    public string StopExternalTunnelNone { get; init; } = "No external tunnel process found";
 }
 
 /// <summary>
@@ -69,6 +75,9 @@ public static class RemoteControlUi {
     // 127.0.0.1, not localhost: HttpServer listens on IPv4 loopback only
     public const string CloudflarePresetCommand = "cloudflared tunnel --url http://127.0.0.1:{port}";
     public const string NgrokPresetCommand = "ngrok http 127.0.0.1:{port}";
+
+    private static string? _stopExternalResult;
+    private static DateTime _stopExternalResultUntil;
 
     public static ServiceState StateOf(TunnelService? tunnel) => tunnel?.Status switch {
         TunnelStatus.Running => ServiceState.Ok,
@@ -205,9 +214,22 @@ public static class RemoteControlUi {
         ImGui.Text(text.TunnelCommand);
         ImUi.HelpMarker(text.TunnelCommandTooltip);
 
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        var stopWidth = ImGui.GetFrameHeight();
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - stopWidth - ImGui.GetStyle().ItemSpacing.X);
         ImGui.InputText("##TunnelCommand", ref command, 512);
         var committed = ImGui.IsItemDeactivatedAfterEdit();
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.PowerOff, "##TunnelStopExternal", text.StopExternalTunnelTooltip)) {
+            var stopped = TunnelService.StopExternalProcesses(command);
+            _stopExternalResult = stopped > 0
+                ? string.Format(text.StopExternalTunnelDone, stopped)
+                : text.StopExternalTunnelNone;
+            _stopExternalResultUntil = DateTime.UtcNow.AddSeconds(5);
+            // restart the plugin's own tunnel, which the stopped process may have blocked
+            if (stopped > 0)
+                committed = true;
+        }
 
         if (ImGui.Button(text.CloudflarePreset + "##TunnelPresetCloudflare")) {
             command = Web.TunnelService.ResolvePresetCommand(CloudflarePresetCommand);
@@ -217,6 +239,11 @@ public static class RemoteControlUi {
         if (ImGui.Button(text.NgrokPreset + "##TunnelPresetNgrok")) {
             command = Web.TunnelService.ResolvePresetCommand(NgrokPresetCommand);
             committed = true;
+        }
+
+        if (_stopExternalResult != null && DateTime.UtcNow < _stopExternalResultUntil) {
+            ImGui.SameLine();
+            ImGui.TextDisabled(_stopExternalResult);
         }
 
         return committed;

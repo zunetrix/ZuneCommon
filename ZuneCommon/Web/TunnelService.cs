@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -152,6 +153,81 @@ public sealed class TunnelService : IDisposable {
         sources.Add(string.Join(Path.PathSeparator, CommonInstallFolders(binary)));
 
         return FindOnPath(binary, sources);
+    }
+
+    /// <summary>
+    /// Stops the tunnel processes of <paramref name="command"/>'s executable that no game client owns: started from a
+    /// terminal, or left behind by a crashed client. They can block the plugin's own tunnel (ngrok allows one agent
+    /// per account). A process whose parent is a running game client (this one or another, multibox) is kept.
+    /// </summary>
+    /// <returns>The number of processes stopped.</returns>
+    public static int StopExternalProcesses(string command) {
+        var (binary, _) = SplitCommand(command);
+        if (string.IsNullOrEmpty(binary))
+            return 0;
+
+        var name = Path.GetFileNameWithoutExtension(binary);
+        string gameName;
+        using (var self = Process.GetCurrentProcess())
+            gameName = self.ProcessName;
+
+        var stopped = 0;
+        foreach (var process in Process.GetProcessesByName(name)) {
+            using (process) {
+                try {
+                    if (IsOwnedByGameClient(process, gameName))
+                        continue;
+
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(2000);
+                    stopped++;
+                    ZuneCommonServices.Log.Information($"[Tunnel] Stopped external tunnel process {name} ({process.Id}).");
+                } catch (Exception ex) {
+                    ZuneCommonServices.Log.Warning(ex, $"[Tunnel] Could not stop tunnel process {name}.");
+                }
+            }
+        }
+
+        return stopped;
+    }
+
+    private static bool IsOwnedByGameClient(Process process, string gameName) {
+        var parentId = ParentProcessId(process);
+        if (parentId <= 0)
+            return false;
+
+        try {
+            using var parent = Process.GetProcessById(parentId);
+            // a reused PID belongs to a process started after the tunnel
+            return parent.ProcessName.Equals(gameName, StringComparison.OrdinalIgnoreCase)
+                   && parent.StartTime <= process.StartTime;
+        } catch {
+            return false; // parent gone: orphan
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation {
+        public IntPtr ExitStatus;
+        public IntPtr PebBaseAddress;
+        public IntPtr AffinityMask;
+        public IntPtr BasePriority;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(
+        IntPtr processHandle, int processInformationClass, out ProcessBasicInformation info, int length, out int returnLength);
+
+    private static int ParentProcessId(Process process) {
+        try {
+            var status = NtQueryInformationProcess(process.Handle, 0, out var info,
+                Marshal.SizeOf<ProcessBasicInformation>(), out _);
+            return status == 0 ? info.InheritedFromUniqueProcessId.ToInt32() : -1;
+        } catch {
+            return -1;
+        }
     }
 
     private static bool IsExplicitPath(string binary) =>

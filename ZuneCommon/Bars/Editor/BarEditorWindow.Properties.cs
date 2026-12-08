@@ -1,0 +1,272 @@
+using System;
+using System.Numerics;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+
+using ZuneCommon.Ui;
+
+namespace ZuneCommon.Bars;
+
+public sealed partial class BarEditorWindow {
+    private const float LabelWidth = 120f;
+
+    private void DrawRightPane(BarConfig bar) {
+        using var pane = ImRaii.Child("##barProperties", Vector2.Zero, false);
+        if (!pane)
+            return;
+
+        var item = SelectedItem(bar);
+        DrawPreview(bar, item);
+
+        if (item != null)
+            DrawItemProperties(bar, item);
+        else
+            DrawBarProperties(bar);
+    }
+
+    /// <summary>
+    /// The bar as it looks, or the submenu holding the selected item (a submenu shows its own items). Click to select.
+    /// </summary>
+    private void DrawPreview(BarConfig bar, BarItem? item) {
+        if (!ImUi.Section("Preview##barPreview"))
+            return;
+
+        // the level being edited: inside a selected submenu, or where the selected item is
+        var level = item?.Kind == BarItemKind.Submenu ? item : item != null ? BarTree.Find(AllBars, item.Id)?.Parent : null;
+        var layout = level?.Submenu?.Layout ?? bar.Layout;
+        var items = level?.Submenu?.Items ?? bar.Items;
+
+        if (level != null) {
+            if (ImGui.SmallButton("Up"))
+                _selectedItemId = BarTree.Find(AllBars, level.Id)?.Parent?.Id;
+            ImGui.SameLine();
+            ImUi.TextMuted($"Submenu: {TreeLabel(level)}");
+        }
+
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, ImGui.GetColorU32(ImGuiCol.WindowBg), !layout.NoBackground))
+        using (var frame = ImRaii.Child("##previewFrame", new Vector2(-1, PreviewHeight(layout, items.Count)), true, ImGuiWindowFlags.HorizontalScrollbar)) {
+            if (frame) {
+                if (items.Count == 0)
+                    ImUi.TextMuted("Empty. Add items with the tree toolbar.");
+                else
+                    _bars.DrawPreview(layout, items, _selectedItemId,
+                        clicked => {
+                            _selectedItemId = clicked.Id;
+                            RevealInTree(clicked.Id);
+                        },
+                        (draggedId, target, place) => _deferred = () => {
+                            if (BarTree.MoveItem(AllBars, draggedId, bar.Id, target.Id, place) && place == BarDropPlace.Into)
+                                _openRequests.Add(target.Id);
+                        });
+            }
+        }
+        ImUi.TextMuted("Click to select, drag to reorder (onto the middle of a submenu to put it inside). Faded items are hidden on this client.");
+    }
+
+    private static float PreviewHeight(BarLayout layout, int count) {
+        var scale = ImGuiHelpers.GlobalScale * layout.Scale;
+        var rows = layout.Columns > 0 ? Math.Max(1, (count + layout.Columns - 1) / layout.Columns) : 1;
+        var rowHeight = MathF.Max(layout.IconSize * scale, ImGui.GetFrameHeight() * layout.FontScale * layout.Scale) + layout.Spacing.Y * scale;
+        var height = rows * rowHeight + ImGui.GetStyle().WindowPadding.Y * 2 + ImGui.GetStyle().ScrollbarSize;
+        return Math.Clamp(height, 60f * ImGuiHelpers.GlobalScale, 260f * ImGuiHelpers.GlobalScale);
+    }
+
+    private void DrawBarProperties(BarConfig bar) {
+        if (ImUi.Section("Bar##barSection")) {
+            var name = bar.Name;
+            if (Field("Name") && ImGui.InputText("##name", ref name, 128)) { bar.Name = name; Changed(); }
+
+            var enabled = bar.Enabled;
+            if (Field("Enabled") && ImGui.Checkbox("##enabled", ref enabled)) { bar.Enabled = enabled; Changed(); }
+
+            var locked = bar.Locked;
+            if (Field("Locked") && ImGui.Checkbox("##locked", ref locked)) { bar.Locked = locked; Changed(); }
+            ImUi.HelpMarker("A locked bar cannot be dragged.");
+
+            var clickThrough = bar.ClickThrough;
+            if (Field("Click-through") && ImGui.Checkbox("##clickThrough", ref clickThrough)) { bar.ClickThrough = clickThrough; Changed(); }
+            ImUi.HelpMarker("Mouse input goes through the bar to the game: its buttons cannot be clicked.");
+
+            var position = bar.Placement.Position.ToVector2();
+            if (Field("Position") && ImGui.DragFloat2("##position", ref position, 1f)) {
+                bar.Placement.Position = BarPoint.From(position);
+                Changed();
+            }
+        }
+
+        if (ImUi.Section("Layout##barLayout"))
+            DrawLayout(bar.Layout);
+
+        if (ImUi.Section("Visibility##barVisibility"))
+            DrawConditionEditor(bar, bar.Condition, value => bar.Condition = value);
+    }
+
+    private void DrawItemProperties(BarConfig bar, BarItem item) {
+        if (ImUi.Section("Item##itemSection")) {
+            var kind = item.Kind;
+            if (Field("Type") && ImUi.EnumCombo("##kind", ref kind)) {
+                item.Kind = kind;
+                if (kind == BarItemKind.Submenu)
+                    item.Submenu ??= new BarSubmenu();
+                Changed();
+            }
+            if (item.Kind == BarItemKind.Submenu)
+                ImUi.HelpMarker("A submenu opens its own bar when clicked. Its command is kept, but not run.");
+
+            if (item.Kind != BarItemKind.Spacer) {
+                var label = item.Label;
+                if (Field("Label") && ImGui.InputText("##label", ref label, 128)) { item.Label = label; Changed(); }
+                ImUi.HelpMarker("Text of a button without icon; tooltip title of a button with an icon.");
+
+                var tooltip = item.Tooltip;
+                if (Field("Tooltip") && ImGui.InputTextMultiline("##tooltip", ref tooltip, 1024, new Vector2(-1, ImGui.GetTextLineHeight() * 2.5f))) {
+                    item.Tooltip = tooltip;
+                    Changed();
+                }
+
+                var color = ImGui.ColorConvertU32ToFloat4(item.Color);
+                if (Field("Color") && ImGui.ColorEdit4("##color", ref color, ImGuiColorEditFlags.AlphaBar)) {
+                    item.Color = ImGui.ColorConvertFloat4ToU32(color);
+                    Changed();
+                }
+                ImUi.HelpMarker("Text color of a text button, tint of an icon.");
+            }
+        }
+
+        if (item.Kind != BarItemKind.Spacer && ImUi.Section("Icon##itemIcon"))
+            DrawIcon(item);
+
+        if (item.Kind == BarItemKind.Button && ImUi.Section("Command##itemCommand"))
+            DrawCommand(bar, item);
+
+        if (item.Kind == BarItemKind.Submenu && ImUi.Section("Submenu##itemSubmenu")) {
+            var submenu = item.Submenu ??= new BarSubmenu();
+            var stayOpen = submenu.StayOpen;
+            if (Field("Stay open") && ImGui.Checkbox("##stayOpen", ref stayOpen)) { submenu.StayOpen = stayOpen; Changed(); }
+            ImUi.HelpMarker("Clicking a button inside does not close the submenu.");
+            ImUi.TextMuted($"{submenu.Items.Count} item(s). Add with the tree toolbar while the submenu is selected, or drop items on it.");
+            DrawLayout(submenu.Layout);
+        }
+
+        if (ImUi.Section("Visibility##itemVisibility"))
+            DrawConditionEditor(item, item.Condition, value => item.Condition = value);
+    }
+
+    private void DrawIcon(BarItem item) {
+        var icon = item.Icon;
+        var size = new Vector2(48 * ImGuiHelpers.GlobalScale);
+
+        if (icon is { IconId: > 0 }) {
+            var wrap = ZuneCommonServices.TextureProvider.GetFromGameIcon(new GameIconLookup(icon.IconId, hiRes: icon.HighRes)).GetWrapOrEmpty();
+            var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
+            var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
+            ImGui.Image(wrap.Handle, size, center - new Vector2(half), center + new Vector2(half), ImGui.ColorConvertU32ToFloat4(item.Color));
+        } else {
+            ImGui.Dummy(size);
+            var min = ImGui.GetItemRectMin();
+            ImGui.GetWindowDrawList().AddRect(min, min + size, ImGui.GetColorU32(ImGuiCol.Border), 4f);
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.Group()) {
+            if (_pickIcon != null && ImUi.IconButton(FontAwesomeIcon.Image, "pickIcon", "Pick an icon")) {
+                _pickIcon(icon?.IconId, picked => {
+                    (item.Icon ??= new BarIcon()).IconId = picked;
+                    Changed();
+                });
+            }
+            if (icon != null) {
+                if (_pickIcon != null)
+                    ImGui.SameLine();
+                if (ImUi.IconButton(FontAwesomeIcon.Times, "clearIcon", "Remove the icon (text button)")) {
+                    item.Icon = null;
+                    Changed();
+                    return;
+                }
+            }
+
+            var id = (int)(icon?.IconId ?? 0);
+            ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+            if (ImGui.InputInt("Icon id##iconId", ref id, 0)) {
+                if (id > 0) (item.Icon ??= new BarIcon()).IconId = (uint)id;
+                else item.Icon = null;
+                Changed();
+            }
+        }
+
+        if (item.Icon is not { } current)
+            return;
+
+        var zoom = current.Zoom;
+        if (Field("Zoom") && ImGui.SliderFloat("##zoom", ref zoom, 0.5f, 3f, "%.2f")) { current.Zoom = zoom; Changed(); }
+
+        var offset = current.Offset.ToVector2();
+        if (Field("Offset") && ImGui.SliderFloat2("##offset", ref offset, -0.5f, 0.5f, "%.2f")) {
+            current.Offset = BarPoint.From(offset);
+            Changed();
+        }
+        ImUi.HelpMarker("Moves the visible area of a zoomed icon.");
+
+        var highRes = current.HighRes;
+        if (Field("High resolution") && ImGui.Checkbox("##highRes", ref highRes)) { current.HighRes = highRes; Changed(); }
+    }
+
+    private void DrawCommand(BarConfig bar, BarItem item) {
+        var command = item.Command;
+        if (ImGui.InputTextMultiline("##command", ref command, 8192, new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * 7))) {
+            item.Command = command;
+            Changed();
+        }
+        ImUi.TextMuted("One command per line. Lines starting with // are comments.");
+
+        var mode = item.Mode;
+        if (Field("Mode") && ImUi.EnumCombo("##mode", ref mode, labelsOverride: ["All lines", "One per click (cycle)", "One at random"])) {
+            item.Mode = mode;
+            Changed();
+        }
+
+        if (ImUi.IconButton(FontAwesomeIcon.Play, "runNow", "Run it now, as a click would"))
+            _bars.Run(bar, item);
+    }
+
+    private void DrawLayout(BarLayout layout) {
+        var columns = layout.Columns;
+        if (Field("Columns") && ImGui.InputInt("##columns", ref columns)) { layout.Columns = Math.Max(0, columns); Changed(); }
+        ImUi.HelpMarker("Items per row. 0 = all on one row.");
+
+        var buttonWidth = layout.ButtonWidth;
+        if (Field("Button width") && ImGui.DragFloat("##buttonWidth", ref buttonWidth, 1f, 0f, 600f, "%.0f")) { layout.ButtonWidth = buttonWidth; Changed(); }
+        ImUi.HelpMarker("Width of text buttons. 0 = fit the label.");
+
+        var iconSize = layout.IconSize;
+        if (Field("Icon size") && ImGui.DragFloat("##iconSize", ref iconSize, 0.5f, 12f, 160f, "%.0f")) { layout.IconSize = iconSize; Changed(); }
+
+        var scale = layout.Scale;
+        if (Field("Scale") && ImGui.DragFloat("##scale", ref scale, 0.01f, 0.25f, 4f, "%.2f")) { layout.Scale = scale; Changed(); }
+
+        var fontScale = layout.FontScale;
+        if (Field("Font scale") && ImGui.DragFloat("##fontScale", ref fontScale, 0.01f, 0.25f, 4f, "%.2f")) { layout.FontScale = fontScale; Changed(); }
+
+        var spacing = layout.Spacing.ToVector2();
+        if (Field("Spacing") && ImGui.DragFloat2("##spacing", ref spacing, 0.25f, 0f, 64f, "%.0f")) {
+            layout.Spacing = BarPoint.From(spacing);
+            Changed();
+        }
+
+        var noBackground = layout.NoBackground;
+        if (Field("No background") && ImGui.Checkbox("##noBackground", ref noBackground)) { layout.NoBackground = noBackground; Changed(); }
+    }
+
+    /// <summary>Label on the left, the next control filling the rest of the line. Always true (reads as a guard).</summary>
+    private static bool Field(string label) {
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(label);
+        ImGui.SameLine(LabelWidth * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(MathF.Max(120f * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X - 30f * ImGuiHelpers.GlobalScale));
+        return true;
+    }
+}

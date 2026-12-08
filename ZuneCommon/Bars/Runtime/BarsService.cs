@@ -1,0 +1,319 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Plugin.Services;
+
+namespace ZuneCommon.Bars;
+
+/// <summary>
+/// Draws the bars of an <see cref="IBarStore"/> and runs their buttons. Call <see cref="Draw"/> every frame from the
+/// UiBuilder draw event. A host may create several instances, each with its own store (a debug page, for example).
+/// </summary>
+public sealed class BarsService {
+    private readonly IBarStore _store;
+    private readonly IBarCommandRunner _runner;
+    private readonly ITextureProvider _textures;
+
+    // Cycle mode: next line per item, for this session only
+    private readonly Dictionary<Guid, int> _cycleIndex = [];
+    // position last pushed to ImGui per bar: pushed again only when the stored one changes (edit, config sync)
+    private readonly Dictionary<Guid, Vector2> _appliedPositions = [];
+    // set while DrawPreview runs: clicks select instead of running, hidden items are drawn faded
+    private (Guid? Selected, Action<BarItem> Click, Action<Guid, BarItem, BarDropPlace>? Drop)? _preview;
+    // item dragged in a preview (the payload carries no data)
+    private Guid? _previewDragged;
+    private const string PreviewPayload = "ZUNE_BAR_PREVIEW_ITEM";
+
+    public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null) {
+        _store = store;
+        _textures = textures;
+        _runner = runner ?? new ChatCommandRunner();
+        Conditions = new ConditionCache(evaluator);
+    }
+
+    public ConditionCache Conditions { get; }
+
+    /// <summary>The bars this service draws; the editor changes them in place and calls <see cref="IBarStore.Save"/>.</summary>
+    public IBarStore Store => _store;
+
+    /// <summary>False stops drawing every bar of this service.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>A button ran: the bar, the item and the text sent to the runner.</summary>
+    public event Action<BarConfig, BarItem, string>? CommandRun;
+
+    /// <summary>An item was right-clicked (the editor opens it).</summary>
+    public event Action<BarConfig, BarItem>? ItemContextRequested;
+
+    public bool IsShown(BarConfig bar) => bar.Enabled && Conditions.Evaluate(bar.Condition);
+
+    public bool IsShown(BarItem item) => Conditions.Evaluate(item.Condition);
+
+    /// <summary>Runs the button as if clicked, following its <see cref="BarItem.Mode"/>.</summary>
+    public void Run(BarConfig bar, BarItem item) {
+        var lines = BarCommandText.Lines(item.Command);
+        if (lines.Count == 0)
+            return;
+
+        var text = item.Mode switch {
+            BarCommandMode.Cycle => NextCycleLine(item, lines),
+            BarCommandMode.Random => lines[System.Random.Shared.Next(lines.Count)],
+            _ => string.Join('\n', lines),
+        };
+
+        try {
+            _runner.Run(text, item);
+            CommandRun?.Invoke(bar, item, text);
+        } catch (Exception ex) {
+            ZuneCommonServices.Log.Error(ex, $"[Bars] running \"{item.Label}\" failed");
+        }
+    }
+
+    private string NextCycleLine(BarItem item, List<string> lines) {
+        var index = _cycleIndex.GetValueOrDefault(item.Id) % lines.Count;
+        _cycleIndex[item.Id] = index + 1;
+        return lines[index];
+    }
+
+    public void Draw() {
+        if (!Enabled)
+            return;
+
+        var bars = _store.Bars;
+        for (var i = 0; i < bars.Count; i++) {
+            var bar = bars[i];
+            if (IsShown(bar))
+                DrawBar(bar);
+        }
+    }
+
+    /// <summary>
+    /// Draws <paramref name="items"/> with <paramref name="layout"/> inside the current window, as on the bar, for an editor:
+    /// nothing runs, submenus do not open, items hidden by their condition are faded, spacers are outlined, and a click
+    /// calls <paramref name="click"/>. With <paramref name="drop"/>, items can be dragged onto each other: it receives the
+    /// dragged item id, the target and the place (left or right part: before or after; middle of a submenu: into).
+    /// </summary>
+    public void DrawPreview(BarLayout layout, List<BarItem> items, Guid? selectedId, Action<BarItem> click,
+        Action<Guid, BarItem, BarDropPlace>? drop = null) {
+        var scale = ImGuiHelpers.GlobalScale * layout.Scale;
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            _previewDragged = null;
+        _preview = (selectedId, click, drop);
+        try {
+            using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale);
+            ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
+            DrawItems(null, items, layout, scale, stayOpen: true);
+        } finally {
+            ImGui.SetWindowFontScale(1f);
+            _preview = null;
+        }
+    }
+
+    private void DrawBar(BarConfig bar) {
+        var layout = bar.Layout;
+        var scale = ImGuiHelpers.GlobalScale * layout.Scale;
+        var stored = bar.Placement.Position.ToVector2();
+
+        if (!_appliedPositions.TryGetValue(bar.Id, out var applied) || applied != stored) {
+            ImGui.SetNextWindowPos(stored);
+            _appliedPositions[bar.Id] = stored;
+        }
+
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
+        if (bar.Locked) flags |= ImGuiWindowFlags.NoMove;
+        if (layout.NoBackground) flags |= ImGuiWindowFlags.NoBackground;
+        if (bar.ClickThrough) flags |= ImGuiWindowFlags.NoInputs;
+
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale)
+            .Push(ImGuiStyleVar.WindowPadding, layout.Spacing.ToVector2() * scale);
+
+        if (ImGui.Begin($"##ZuneBar{bar.Id}", flags)) {
+            ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
+            using (ImRaii.PushId(bar.Id.ToString()))
+                DrawItems(bar, bar.Items, layout, scale, stayOpen: true);
+
+            // dragged to a new place: save once the mouse is released
+            var position = ImGui.GetWindowPos();
+            if (!bar.Locked && position != stored && !ImGui.IsMouseDown(ImGuiMouseButton.Left)) {
+                bar.Placement.Position = BarPoint.From(position);
+                _appliedPositions[bar.Id] = position;
+                _store.Save();
+            }
+        }
+        ImGui.End();
+    }
+
+    private void DrawItems(BarConfig? bar, List<BarItem> items, BarLayout layout, float scale, bool stayOpen) {
+        var drawn = 0;
+        for (var i = 0; i < items.Count; i++) {
+            var item = items[i];
+            var shown = IsShown(item);
+            if (!shown && _preview == null)
+                continue;
+
+            if (drawn > 0 && (layout.Columns <= 0 || drawn % layout.Columns != 0))
+                ImGui.SameLine();
+            drawn++;
+
+            using var id = ImRaii.PushId(item.Id.ToString());
+            using var faded = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.35f, !shown);
+            DrawItem(bar, item, layout, scale, stayOpen);
+        }
+    }
+
+    private void DrawItem(BarConfig? bar, BarItem item, BarLayout layout, float scale, bool stayOpen) {
+        var iconSize = new Vector2(layout.IconSize * scale);
+        var hasIcon = item.Icon is { IconId: > 0 };
+
+        bool clicked;
+        if (item.Kind == BarItemKind.Spacer) {
+            var size = hasIcon || layout.ButtonWidth <= 0
+                ? new Vector2(iconSize.X / 2, ImGui.GetFrameHeight())
+                : new Vector2(layout.ButtonWidth * scale, ImGui.GetFrameHeight());
+            if (_preview == null) {
+                ImGui.Dummy(size);
+                return;
+            }
+            // in a preview a spacer can be selected and dragged
+            clicked = ImGui.InvisibleButton("##spacer", size);
+            ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(ImGuiCol.Border));
+        } else {
+            clicked = hasIcon ? IconButton(item, item.Icon!, iconSize) : TextButton(item, layout, scale);
+            if (ImGui.IsItemHovered() && _previewDragged == null)
+                DrawTooltip(item, hasIcon);
+        }
+
+        if (_preview is { } preview) {
+            if (preview.Selected == item.Id)
+                ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
+                    ImGui.GetColorU32(ImGuiCol.DragDropTarget), 3f * ImGuiHelpers.GlobalScale, ImDrawFlags.None, 2f * ImGuiHelpers.GlobalScale);
+            if (preview.Drop != null)
+                PreviewDragAndDrop(item, preview.Drop);
+            if (clicked)
+                preview.Click(item);
+            return;
+        }
+
+        if (bar == null)
+            return;
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            ItemContextRequested?.Invoke(bar, item);
+
+        if (item.Kind == BarItemKind.Submenu) {
+            DrawSubmenu(bar, item, clicked);
+            return;
+        }
+
+        if (clicked) {
+            Run(bar, item);
+            if (!stayOpen)
+                ImGui.CloseCurrentPopup();
+        }
+    }
+
+    private void DrawSubmenu(BarConfig bar, BarItem item, bool clicked) {
+        const string popupId = "##submenu";
+        if (clicked)
+            ImGui.OpenPopup(popupId);
+
+        var submenu = item.Submenu;
+        if (submenu == null)
+            return;
+
+        var scale = ImGuiHelpers.GlobalScale * submenu.Layout.Scale;
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, submenu.Layout.Spacing.ToVector2() * scale)
+            .Push(ImGuiStyleVar.WindowPadding, submenu.Layout.Spacing.ToVector2() * scale);
+        using var popup = ImRaii.Popup(popupId);
+        if (!popup)
+            return;
+
+        ImGui.SetWindowFontScale(submenu.Layout.FontScale * submenu.Layout.Scale);
+        DrawItems(bar, submenu.Items, submenu.Layout, scale, submenu.StayOpen);
+    }
+
+    private void PreviewDragAndDrop(BarItem item, Action<Guid, BarItem, BarDropPlace> drop) {
+        using (var source = ImRaii.DragDropSource()) {
+            if (source) {
+                _previewDragged = item.Id;
+                ImGui.SetDragDropPayload(PreviewPayload, default, 0);
+                ImGui.TextUnformatted(item.Kind == BarItemKind.Spacer ? "(spacer)" : item.Label.Length > 0 ? item.Label : "(icon)");
+            }
+        }
+
+        if (_previewDragged is not { } dragged || dragged == item.Id)
+            return;
+        using var target = ImRaii.DragDropTarget();
+        if (!target)
+            return;
+
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var t = (ImGui.GetMousePos().X - min.X) / MathF.Max(1f, max.X - min.X);
+        var place = item.Kind == BarItemKind.Submenu
+            ? t < 0.3f ? BarDropPlace.Before : t > 0.7f ? BarDropPlace.After : BarDropPlace.Into
+            : t < 0.5f ? BarDropPlace.Before : BarDropPlace.After;
+
+        var color = ImGui.GetColorU32(ImGuiCol.DragDropTarget);
+        var thickness = 3f * ImGuiHelpers.GlobalScale;
+        var drawList = ImGui.GetWindowDrawList();
+        if (place == BarDropPlace.Into)
+            drawList.AddRect(min, max, color, 3f * ImGuiHelpers.GlobalScale, ImDrawFlags.None, thickness);
+        else {
+            var x = place == BarDropPlace.Before ? min.X - thickness : max.X + thickness;
+            drawList.AddLine(new Vector2(x, min.Y), new Vector2(x, max.Y), color, thickness);
+        }
+
+        if (PreviewDelivered()) {
+            _previewDragged = null;
+            drop(dragged, item, place);
+        }
+    }
+
+    private static unsafe bool PreviewDelivered() {
+        var payload = ImGui.AcceptDragDropPayload(PreviewPayload, ImGuiDragDropFlags.AcceptNoDrawDefaultRect);
+        return !payload.IsNull && payload.IsDelivery();
+    }
+
+    private bool IconButton(BarItem item, BarIcon icon, Vector2 size) {
+        var clicked = ImGui.InvisibleButton("##button", size);
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+
+        var wrap = _textures.GetFromGameIcon(new GameIconLookup(icon.IconId, hiRes: icon.HighRes)).GetWrapOrEmpty();
+        var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
+        var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
+
+        var drawList = ImGui.GetWindowDrawList();
+        drawList.AddImage(wrap.Handle, min, max, center - new Vector2(half), center + new Vector2(half), item.Color);
+
+        if (ImGui.IsItemActive())
+            drawList.AddRectFilled(min, max, 0x40000000);
+        else if (ImGui.IsItemHovered())
+            drawList.AddRectFilled(min, max, 0x30FFFFFF);
+
+        return clicked;
+    }
+
+    private static bool TextButton(BarItem item, BarLayout layout, float scale) {
+        using var color = ImRaii.PushColor(ImGuiCol.Text, item.Color);
+        return ImGui.Button($"{item.Label}##button", new Vector2(layout.ButtonWidth * scale, 0));
+    }
+
+    private static void DrawTooltip(BarItem item, bool hasIcon) {
+        var title = hasIcon ? item.Label : string.Empty;
+        if (title.Length == 0 && item.Tooltip.Length == 0)
+            return;
+
+        using var tooltip = ImRaii.Tooltip();
+        if (title.Length > 0)
+            ImGui.TextUnformatted(title);
+        if (item.Tooltip.Length > 0)
+            ImGui.TextUnformatted(item.Tooltip);
+    }
+}

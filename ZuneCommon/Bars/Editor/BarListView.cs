@@ -1,0 +1,126 @@
+using System;
+using System.Numerics;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+
+using ZuneCommon.Ui;
+
+namespace ZuneCommon.Bars;
+
+/// <summary>
+/// The bars of a <see cref="BarEditorWindow"/>'s service as a table: reorder by the handle, turn on and off, see whether
+/// each shows on this client, and new / paste / edit / copy / duplicate / delete. Draw it inside any window or page.
+/// </summary>
+public sealed class BarListView {
+    private readonly BarEditorWindow _editor;
+    private readonly DragOrder<Guid> _order = new();
+
+    public BarListView(BarEditorWindow editor) {
+        _editor = editor;
+    }
+
+    private BarsService Bars => _editor.Bars;
+
+    public void Draw() {
+        var bars = Bars.Store.Bars;
+        Action? deferred = null;
+
+        if (ImUi.IconButton(FontAwesomeIcon.Plus, "newBar", "New bar"))
+            deferred = () => _editor.Open(BarEditorWindow.CreateBar(bars));
+        ImGui.SameLine();
+        using (ImRaii.Disabled(!BarClipboard.HasBar)) {
+            if (ImUi.IconButton(FontAwesomeIcon.Paste, "pasteBar", "Paste a copied bar as a new bar"))
+                deferred = () => {
+                    if (BarClipboard.TryGetBar(out var pasted)) {
+                        pasted.Placement.Position = new BarPoint(pasted.Placement.Position.X + 20, pasted.Placement.Position.Y + 20);
+                        bars.Add(pasted);
+                    }
+                };
+        }
+
+        if (bars.Count == 0) {
+            ImUi.TextMuted("No bars yet. Create one with +, or paste a copied bar.");
+            return;
+        }
+
+        using (var table = ImRaii.Table("##barList", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingFixedFit)) {
+            if (table) {
+                ImGui.TableSetupColumn("##order");
+                ImGui.TableSetupColumn("Bar", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableSetupColumn("On");
+                ImGui.TableSetupColumn("Here");
+                ImGui.TableSetupColumn("Condition", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+                ImGui.TableSetupColumn("##actions");
+                ImGui.TableHeadersRow();
+
+                foreach (var bar in bars) {
+                    using var id = ImRaii.PushId(bar.Id.ToString());
+                    ImGui.TableNextRow();
+
+                    ImGui.TableNextColumn();
+                    _order.Handle(bar.Id);
+
+                    ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
+                    if (ImGui.Selectable($"{(bar.Name.Length > 0 ? bar.Name : "(unnamed bar)")}##name", false, ImGuiSelectableFlags.AllowDoubleClick)
+                        && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                        _editor.Open(bar);
+                    if (ImGui.IsItemHovered())
+                        ImUi.ToolTip($"{bar.Items.Count} item(s). Double-click to edit.");
+
+                    ImGui.TableNextColumn();
+                    var enabled = bar.Enabled;
+                    if (ImGui.Checkbox("##enabled", ref enabled)) {
+                        bar.Enabled = enabled;
+                        Bars.Store.Save();
+                    }
+
+                    ImGui.TableNextColumn();
+                    var shown = Bars.IsShown(bar);
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextColored(shown ? new Vector4(0.45f, 0.85f, 0.45f, 1f) : new Vector4(0.95f, 0.45f, 0.45f, 1f), shown ? "shown" : "hidden");
+
+                    ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
+                    if (bar.Condition.Length == 0)
+                        ImUi.TextMuted("always");
+                    else
+                        ImGui.TextUnformatted(bar.Condition);
+
+                    ImGui.TableNextColumn();
+                    if (ImUi.IconButton(FontAwesomeIcon.Edit, "edit", "Edit"))
+                        _editor.Open(bar);
+                    ImGui.SameLine();
+                    if (ImUi.IconButton(FontAwesomeIcon.Copy, "copy", "Copy the bar (paste it here or in another client)"))
+                        BarClipboard.CopyBar(bar);
+                    ImGui.SameLine();
+                    if (ImUi.IconButton(FontAwesomeIcon.Clone, "duplicate", "Duplicate")) {
+                        var source = bar;
+                        deferred = () => {
+                            var copy = BarTree.Clone(source);
+                            copy.Name = $"{source.Name} (copy)";
+                            copy.Placement.Position = new BarPoint(source.Placement.Position.X + 20, source.Placement.Position.Y + 20);
+                            bars.Insert(bars.IndexOf(source) + 1, copy);
+                        };
+                    }
+                    ImGui.SameLine();
+                    if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "delete", "Delete the bar", ImUiTone.Danger)) {
+                        var source = bar;
+                        deferred = () => bars.Remove(source);
+                    }
+                }
+            }
+        }
+
+        if (_order.End(bars))
+            Bars.Store.Save();
+
+        if (deferred != null) {
+            deferred();
+            Bars.Store.Save();
+        }
+    }
+}

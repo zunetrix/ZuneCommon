@@ -169,4 +169,29 @@ public static partial class ImUi {
     public readonly struct GroupPanelScope : IDisposable {
         public void Dispose() => EndGroupPanel();
     }
+
+    // ------------------------
+    // WRAPPING ROWS
+    // ------------------------
+
+    /// <summary>
+    /// Call between two items of a toolbar: keeps the next one (<paramref name="width"/> wide) on the same line when it
+    /// fits, otherwise lets it wrap to the next line.
+    /// </summary>
+    public static void SameLineIfFits(float width) {
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + width <= right)
+            ImGui.SameLine();
+    }
+
+    /// <summary><see cref="SameLineIfFits(float)"/> for a text button (ImGui.Button / ButtonStyled).</summary>
+    public static void SameLineIfFits(string buttonLabel) =>
+        SameLineIfFits(ImGui.CalcTextSize(buttonLabel, true).X + ImGui.GetStyle().FramePadding.X * 2);
+
+    /// <summary><see cref="SameLineIfFits(float)"/> for an icon button (IconButton / IconButtonStyled).</summary>
+    public static void SameLineIfFits(Dalamud.Interface.FontAwesomeIcon icon) => SameLineIfFits(GetIconButtonWidth(icon));
+
+    /// <summary><see cref="SameLineIfFits(float)"/> for an icon button with text (ImGuiComponents.IconButtonWithText).</summary>
+    public static void SameLineIfFits(Dalamud.Interface.FontAwesomeIcon icon, string text) =>
+        SameLineIfFits(Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(icon, text));
 }

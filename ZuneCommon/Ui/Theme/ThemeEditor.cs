@@ -22,7 +22,7 @@ public sealed class ThemeEditorTexts {
     public string Duplicate { get; set; } = "Duplicate";
     public string ExportToClipboard { get; set; } = "Export to clipboard";
     public string ImportFromClipboard { get; set; } = "Import from clipboard";
-    public string DeleteCtrlClick { get; set; } = "Delete (Ctrl+Click)";
+    public string DeleteCtrlClick { get; set; } = "Delete";
     public string CopySuffix { get; set; } = "(Copy)";
     public string BuiltInReadOnly { get; set; } = "Built-in themes are read-only. Use \"Copy to edit\" to customise one.";
     public string EditorHint { get; set; } = "Colors without an override follow the Dalamud style. Changes preview live.";
@@ -207,7 +207,7 @@ public sealed class ThemeEditor {
         }
 
         ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Trash, "##DeleteTheme", Texts.DeleteCtrlClick) && ImGui.GetIO().KeyCtrl) {
+        if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##DeleteTheme", Texts.DeleteCtrlClick, ImUiTone.Danger)) {
             _store.CustomThemes.Remove(theme);
             _store.SelectedThemeId = ThemeManager.FallbackThemeId;
             _changed();

@@ -88,4 +88,35 @@ public static partial class ImUi {
         drawList.AddText(pos + (size - textSize) * 0.5f, U32(color), text);
         ImGui.Dummy(size);
     }
+
+    /// <summary>
+    /// Small solid pill on the top-right corner of the last item (e.g. a count on an icon button).
+    /// Nothing is drawn for a null/empty <paramref name="text"/>. Usage: ImUi.IconButton(...); ImUi.CornerBadge("3");
+    /// </summary>
+    public static void CornerBadge(string? text, ImUiTone tone = ImUiTone.Danger) {
+        if (string.IsNullOrEmpty(text)) return;
+
+        var color = ToneColor(tone);
+        var itemMin = ImGui.GetItemRectMin();
+        var itemMax = ImGui.GetItemRectMax();
+        var font = ImGui.GetFont();
+        var fontSize = ImGui.GetFontSize() * 0.72f;
+        var textSize = ImGui.CalcTextSize(text) * 0.72f;
+        var height = textSize.Y + 2f * Scale;
+        var width = MathF.Max(height, textSize.X + 6f * Scale);
+        var min = new Vector2(itemMax.X - width + 4f * Scale, itemMin.Y - 4f * Scale);
+        var max = min + new Vector2(width, height);
+
+        // dark text on light tones (warning, success), white otherwise
+        var luminance = 0.299f * color.X + 0.587f * color.Y + 0.114f * color.Z;
+        var textColor = luminance > 0.6f ? new Vector4(0.08f, 0.08f, 0.08f, 1f) : Vector4.One;
+
+        var drawList = ImGui.GetWindowDrawList();
+        var windowPos = ImGui.GetWindowPos();
+        drawList.PushClipRect(windowPos, windowPos + ImGui.GetWindowSize(), false);
+        drawList.AddRectFilled(min, max, U32(color), height * 0.5f);
+        drawList.AddRect(min, max, ImGui.GetColorU32(ImGuiCol.WindowBg), height * 0.5f, ImDrawFlags.None, 1.5f * Scale);
+        drawList.AddText(font, fontSize, min + (new Vector2(width, height) - textSize) * 0.5f, U32(textColor), text);
+        drawList.PopClipRect();
+    }
 }

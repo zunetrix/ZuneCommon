@@ -15,6 +15,7 @@ public sealed class ZuneCommonServices {
     [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
 
     public static void Initialize(IDalamudPluginInterface pluginInterface) {

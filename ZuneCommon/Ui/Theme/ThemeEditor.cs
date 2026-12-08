@@ -81,6 +81,8 @@ public sealed class ThemeEditor {
     private readonly Action _changed;
     private string _editingName = string.Empty;
     private string? _editingId;
+    private readonly List<UiTheme> _comboThemes = new();
+    private readonly List<string> _comboLabels = new();
 
     /// <summary>Texts shown by the editor; replace them with translated text.</summary>
     public ThemeEditorTexts Texts { get; set; } = new();
@@ -101,17 +103,10 @@ public sealed class ThemeEditor {
         DrawEditor();
     }
 
-    /// <summary>Draws the color/style editor of the selected custom theme (a read-only note for built-in themes).</summary>
+    /// <summary>Draws the color/style editor of the selected theme (read-only for built-in themes).</summary>
     public void DrawEditor() {
-        var selected = ThemeManager.Current;
-        if (selected.IsBuiltIn) {
-            ImGui.Spacing();
-            ImGui.TextDisabled(Texts.BuiltInReadOnly);
-            return;
-        }
-
         ImGui.Spacing();
-        DrawCustomThemeEditor(selected);
+        DrawThemeEditor(ThemeManager.Current);
     }
 
     /// <summary>Draws only the selector and its toolbar (copy/export/import, rename/duplicate/delete).</summary>
@@ -129,26 +124,32 @@ public sealed class ThemeEditor {
     // selector
     private void DrawThemeCombo() {
         var current = ThemeManager.Current;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-        using var combo = ImRaii.Combo("##ThemeCombo", DisplayName(current));
-        if (!combo) return;
 
-        ImGui.TextDisabled($" {Texts.BuiltInHeader} ");
+        // SearchCombo works on labels: custom themes get the custom header as suffix, repeated names a counter
+        _comboThemes.Clear();
+        _comboLabels.Clear();
         foreach (var theme in ThemeManager.BuiltIn)
-            DrawThemeSelectable(theme, current);
+            AddComboOption(theme, DisplayName(theme));
+        foreach (var theme in _store.CustomThemes)
+            AddComboOption(theme, $"{DisplayName(theme)} ({Texts.CustomHeader})");
 
-        if (_store.CustomThemes.Count == 0) return;
-        ImGui.Separator();
-        ImGui.TextDisabled($" {Texts.CustomHeader} ");
-        foreach (var theme in _store.CustomThemes.ToList())
-            DrawThemeSelectable(theme, current);
+        var index = _comboThemes.FindIndex(t => t.Id == current.Id);
+        var selected = index >= 0 ? _comboLabels[index] : DisplayName(current);
+
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        if (!ImUi.SearchCombo("##ThemeCombo", _comboLabels, ref selected, maxVisible: 12)) return;
+
+        var picked = _comboLabels.IndexOf(selected);
+        if (picked >= 0 && _comboThemes[picked].Id != current.Id)
+            Select(_comboThemes[picked]);
     }
 
-    private void DrawThemeSelectable(UiTheme theme, UiTheme current) {
-        var isSelected = theme.Id == current.Id;
-        if (ImGui.Selectable($"{DisplayName(theme)}##theme_{theme.Id}", isSelected))
-            Select(theme);
-        if (isSelected) ImGui.SetItemDefaultFocus();
+    private void AddComboOption(UiTheme theme, string label) {
+        var unique = label;
+        for (var n = 2; _comboLabels.Contains(unique); n++)
+            unique = $"{label} {n}";
+        _comboThemes.Add(theme);
+        _comboLabels.Add(unique);
     }
 
     private void Select(UiTheme theme) {
@@ -219,49 +220,73 @@ public sealed class ThemeEditor {
     }
 
     // editor
-    private void DrawCustomThemeEditor(UiTheme theme) {
-        ImGui.TextDisabled(Texts.EditorHint);
+    private void DrawThemeEditor(UiTheme theme) {
+        var readOnly = theme.IsBuiltIn;
+        ImGui.TextDisabled(readOnly ? Texts.BuiltInReadOnly : Texts.EditorHint);
         ImGui.Spacing();
 
         var changed = false;
         foreach (var (title, colors) in ColorGroups)
-            changed |= DrawColorGroup(theme, title, colors);
+            changed |= DrawColorGroup(theme, title, colors, readOnly);
         if (OtherColors.Length > 0)
-            changed |= DrawColorGroup(theme, Texts.OtherColors, OtherColors);
-        changed |= DrawStyleGroup(theme);
+            changed |= DrawColorGroup(theme, Texts.OtherColors, OtherColors, readOnly);
+        changed |= DrawStyleGroup(theme, readOnly);
 
         // values preview live every frame; persist/sync only once an edit is committed
         if (changed)
             _changed();
     }
 
-    private bool DrawColorGroup(UiTheme theme, string title, ImGuiCol[] colors) {
+    private bool DrawColorGroup(UiTheme theme, string title, ImGuiCol[] colors, bool readOnly) {
         var overrides = colors.Count(theme.Colors.ContainsKey);
         if (!ImUi.Section($"{title} ({overrides}/{colors.Length})###grp_{title}", defaultOpen: false)) return false;
 
-        using var table = ImRaii.Table($"##tbl_{title}", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX);
+        using var table = ImRaii.Table($"##tbl_{title}", readOnly ? 2 : 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX);
         if (!table) return false;
 
         ImGui.TableSetupColumn("Property", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Color", ImGuiTableColumnFlags.WidthFixed, 220f * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("##reset", ImGuiTableColumnFlags.WidthFixed, ImUi.GetIconButtonWidth(FontAwesomeIcon.Undo));
+        if (!readOnly)
+            ImGui.TableSetupColumn("##reset", ImGuiTableColumnFlags.WidthFixed, ImUi.GetIconButtonWidth(FontAwesomeIcon.Undo));
 
         var committed = false;
-        foreach (var col in colors)
-            committed |= DrawColorRow(theme, col);
+        foreach (var col in colors) {
+            if (readOnly) DrawColorRowReadOnly(theme, col);
+            else committed |= DrawColorRow(theme, col);
+        }
         return committed;
     }
 
-    private bool DrawColorRow(UiTheme theme, ImGuiCol col) {
-        var label = GetLabel(col);
+    // built-in themes: swatch + hex, nothing editable (their Colors must not be mutated)
+    private static void DrawColorRowReadOnly(UiTheme theme, ImGuiCol col) {
         var isOverridden = theme.Colors.TryGetValue(col, out var value);
         if (!isOverridden) value = ThemeManager.GetBaseColor(col);
 
+        DrawColorLabel(col, isOverridden);
+
+        ImGui.TableNextColumn();
+        ImGui.ColorButton($"##col_{col}", value, ImGuiColorEditFlags.AlphaPreviewHalf, new Vector2(ImGui.GetFrameHeight() * 2f, ImGui.GetFrameHeight()));
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        var hex = $"#{(int)(value.X * 255f + 0.5f):X2}{(int)(value.Y * 255f + 0.5f):X2}{(int)(value.Z * 255f + 0.5f):X2}{(int)(value.W * 255f + 0.5f):X2}";
+        if (isOverridden) ImGui.TextUnformatted(hex);
+        else ImGui.TextDisabled(hex);
+    }
+
+    private static void DrawColorLabel(ImGuiCol col, bool isOverridden) {
+        var label = GetLabel(col);
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         if (isOverridden) ImGui.TextUnformatted(label);
         else ImGui.TextDisabled(label);
+    }
+
+    private bool DrawColorRow(UiTheme theme, ImGuiCol col) {
+        var isOverridden = theme.Colors.TryGetValue(col, out var value);
+        if (!isOverridden) value = ThemeManager.GetBaseColor(col);
+
+        DrawColorLabel(col, isOverridden);
 
         ImGui.TableNextColumn();
         ImGui.SetNextItemWidth(-1);
@@ -279,11 +304,12 @@ public sealed class ThemeEditor {
         return committed;
     }
 
-    private bool DrawStyleGroup(UiTheme theme) {
+    private bool DrawStyleGroup(UiTheme theme, bool readOnly) {
         var vars = ThemeManager.EditableStyleVars;
         var overrides = vars.Count(v => theme.StyleVars.ContainsKey(v.Var));
         if (!ImUi.Section($"{Texts.RoundingAndBorders} ({overrides}/{vars.Count})###grp_style", defaultOpen: false)) return false;
 
+        using var disabled = ImRaii.Disabled(readOnly);
         var committed = false;
         foreach (var (var, label, min, max) in vars) {
             var enabled = theme.StyleVars.TryGetValue(var, out var value);

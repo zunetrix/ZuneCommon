@@ -141,10 +141,13 @@ public static partial class ImUi {
 
     /// <summary>
     /// Multi-select <see cref="SearchCombo"/>: a search field on top of a list of checkbox options. The preview shows
-    /// how many are checked and their labels ("(3) Ana, Bia, Cid"), or <paramref name="placeholder"/> muted when none is.
+    /// the first checked label and how many more are checked ("Ana +2"), with every checked label in its tooltip,
+    /// or <paramref name="placeholder"/> muted when none is.
     /// Type to filter, Up/Down move the highlight, Enter toggles it, Escape closes. The popup stays open while
     /// toggling. The "All" option on top checks every shown (filtered) option that is not disabled, or unchecks
-    /// them when they all are; <paramref name="showAll"/> false hides it. The options are not changed: the caller
+    /// them when they all are; <paramref name="showAll"/> false hides it. <paramref name="showUncheckAll"/> adds an
+    /// "Uncheck all" button that unchecks every checked option, shown or not. The popup is at least as wide as the
+    /// widest option, so its label is not cut when the combo is narrow. The options are not changed: the caller
     /// flips the returned ones.
     /// </summary>
     /// <returns>The indexes (in <paramref name="options"/>) of the options toggled this frame; empty when none.</returns>
@@ -154,18 +157,32 @@ public static partial class ImUi {
         string? placeholder = null,
         int maxVisible = 10,
         string searchHint = "Search...",
-        bool showAll = true) {
+        bool showAll = true,
+        bool showUncheckAll = false,
+        string uncheckAllLabel = "Uncheck all") {
         var id = ImGui.GetID(label);
 
         var checkedCount = 0;
-        var checkedLabels = new StringBuilder();
+        string? firstChecked = null;
         foreach (var option in options) {
             if (!option.Checked) continue;
-            if (checkedCount++ > 0) checkedLabels.Append(", ");
-            checkedLabels.Append(option.Label);
+            checkedCount++;
+            firstChecked ??= option.Label;
         }
         var isPlaceholder = checkedCount == 0;
-        var preview = isPlaceholder ? placeholder ?? string.Empty : $"({checkedCount}) {checkedLabels}";
+        var preview = isPlaceholder ? placeholder ?? string.Empty
+            : checkedCount == 1 ? firstChecked! : $"{firstChecked} +{checkedCount - 1}";
+
+        // popup width: the widest option (checkbox + label) instead of the combo frame, which can be narrow;
+        // BeginCombo still raises it to the frame width
+        var style = ImGui.GetStyle();
+        var widestLabel = 0f;
+        foreach (var option in options)
+            widestLabel = Math.Max(widestLabel, ImGui.CalcTextSize(option.Label).X);
+        var popupWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + widestLabel
+                         + style.WindowPadding.X * 2 + style.ScrollbarSize;
+        popupWidth = Math.Min(popupWidth, ImGui.GetMainViewport().Size.X * 0.5f);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(popupWidth, 0), new Vector2(float.MaxValue, float.MaxValue));
 
         bool open;
         using (ImRaii.PushColor(ImGuiCol.Text, MutedTextColor, isPlaceholder)
@@ -175,6 +192,16 @@ public static partial class ImUi {
         }
 
         if (!open) {
+            // the preview shows only the first: list them all on hover
+            if (checkedCount > 1 && ImGui.IsItemHovered()) {
+                var checkedLabels = new StringBuilder();
+                foreach (var option in options) {
+                    if (!option.Checked) continue;
+                    if (checkedLabels.Length > 0) checkedLabels.Append('\n');
+                    checkedLabels.Append(option.Label);
+                }
+                ToolTip(checkedLabels.ToString());
+            }
             SearchCombos.Remove(id);
             return [];
         }
@@ -221,6 +248,7 @@ public static partial class ImUi {
 
             // "All": acts on the shown options that can be toggled
             if (showAll) DrawMultiComboAll(state, options, toggled);
+            if (showUncheckAll) DrawMultiComboUncheckAll(options, checkedCount, uncheckAllLabel, toggled);
 
             var rowHeight = ImGui.GetFrameHeightWithSpacing();
             var rows = Math.Clamp(state.Matches.Count, 3, Math.Max(3, maxVisible));
@@ -290,6 +318,24 @@ public static partial class ImUi {
                     // all checked: uncheck them; otherwise check the unchecked ones
                     if (options[index].DisabledReason == null && options[index].Checked != allOn)
                         toggled.Add(index);
+                }
+            }
+        }
+        ImGui.Separator();
+    }
+
+    /// <summary>
+    /// "Uncheck all (n)" button above the list: unchecks every checked option that is not disabled, including the
+    /// ones the filter hides. Replaces <paramref name="toggled"/> with the options it flips.
+    /// </summary>
+    private static void DrawMultiComboUncheckAll(IReadOnlyList<MultiComboOption> options, int checkedCount, string label,
+        List<int> toggled) {
+        using (ImRaii.Disabled(checkedCount == 0)) {
+            if (ImGui.Button($"{label} ({checkedCount})##multiComboUncheckAll", new Vector2(-1, 0))) {
+                toggled.Clear();
+                for (var i = 0; i < options.Count; i++) {
+                    if (options[i].Checked && options[i].DisabledReason == null)
+                        toggled.Add(i);
                 }
             }
         }

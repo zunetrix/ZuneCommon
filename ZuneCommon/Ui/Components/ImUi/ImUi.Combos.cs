@@ -176,15 +176,18 @@ public static partial class ImUi {
             : checkedCount == 1 ? firstChecked! : $"{firstChecked} +{checkedCount - 1}";
 
         // popup width: the widest option (checkbox + label) instead of the combo frame, which can be narrow;
-        // BeginCombo still raises it to the frame width
-        var style = ImGui.GetStyle();
-        var widestLabel = 0f;
-        foreach (var option in options)
-            widestLabel = Math.Max(widestLabel, ImGui.CalcTextSize(option.Label).X);
-        var popupWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + widestLabel
-                         + style.WindowPadding.X * 2 + style.ScrollbarSize;
-        popupWidth = Math.Min(popupWidth, ImGui.GetMainViewport().Size.X * 0.5f);
-        ImGui.SetNextWindowSizeConstraints(new Vector2(popupWidth, 0), new Vector2(float.MaxValue, float.MaxValue));
+        // BeginCombo still raises it to the frame width. Measured only while open (its state exists from the second
+        // frame on; the first frame of a popup is not shown): many closed combos with long lists stay cheap.
+        if (SearchCombos.ContainsKey(id)) {
+            var style = ImGui.GetStyle();
+            var widestLabel = 0f;
+            foreach (var option in options)
+                widestLabel = Math.Max(widestLabel, ImGui.CalcTextSize(option.Label).X);
+            var popupWidth = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + widestLabel
+                             + style.WindowPadding.X * 2 + style.ScrollbarSize;
+            popupWidth = Math.Min(popupWidth, ImGui.GetMainViewport().Size.X * 0.5f);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(popupWidth, 0), new Vector2(float.MaxValue, float.MaxValue));
+        }
 
         bool open;
         using (ImRaii.PushColor(ImGuiCol.Text, MutedTextColor, isPlaceholder)

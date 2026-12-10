@@ -22,6 +22,7 @@ public static partial class ImUi {
     /// Combo with a search field on top of the list. The field is focused when the combo opens; type to filter
     /// (case-insensitive), Up/Down move the highlight, Enter picks it, Escape closes. The state is kept per id,
     /// so no instance is needed. <paramref name="placeholder"/> is shown muted while nothing is selected.
+    /// <paramref name="border"/> gives the list the tooltip border (on by default); false draws it with none.
     /// </summary>
     /// <returns>True on the frame an option is picked.</returns>
     public static bool SearchCombo(
@@ -30,7 +31,8 @@ public static partial class ImUi {
         ref string selected,
         string? placeholder = null,
         int maxVisible = 8,
-        string searchHint = "Search...") {
+        string searchHint = "Search...",
+        bool border = true) {
         var id = ImGui.GetID(label);
         var isPlaceholder = string.IsNullOrEmpty(selected);
         var preview = isPlaceholder ? placeholder ?? string.Empty : selected;
@@ -38,8 +40,8 @@ public static partial class ImUi {
         bool open;
         // read by BeginCombo (preview text, popup border like the help marker tooltip), popped before the list is drawn
         using (ImRaii.PushColor(ImGuiCol.Text, MutedTextColor, isPlaceholder)
-                   .Push(ImGuiCol.Border, Style.Components.TooltipBorderColor))
-        using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f)) {
+                   .Push(ImGuiCol.Border, Style.Components.TooltipBorderColor, border))
+        using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, border ? 1f : 0f)) {
             open = ImGui.BeginCombo(label, preview, ImGuiComboFlags.HeightLargest);
         }
 

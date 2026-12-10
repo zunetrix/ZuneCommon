@@ -63,14 +63,44 @@ public static partial class ImUi {
     }
 
     public static void ToolTip(string text, int wrap = 400, bool showBorder = true, bool allowWhenDisabled = true) {
-        if (ImGui.IsItemHovered(allowWhenDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None)) {
-            using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor, showBorder))
-            using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1, showBorder))
-            using (ImRaii.PushFont(UiBuilder.DefaultFont))
-            using (ImRaii.TextWrapPos(ImGuiHelpers.GlobalScale * wrap))
-            using (ImRaii.Tooltip()) {
-                ImGui.Text(text);
-            }
+        ToolTip(() => ImGui.Text(text), wrap, showBorder, allowWhenDisabled);
+    }
+
+    /// <summary>
+    /// Tooltip of the last drawn item with custom content (a title, an <see cref="InfoTable"/>...), same look as the
+    /// text one. <paramref name="content"/> runs only while the item is hovered.
+    /// </summary>
+    public static void ToolTip(Action content, int wrap = 400, bool showBorder = true, bool allowWhenDisabled = true) {
+        if (!ImGui.IsItemHovered(allowWhenDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None))
+            return;
+
+        using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor, showBorder))
+        using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1, showBorder))
+        using (ImRaii.PushFont(UiBuilder.DefaultFont))
+        using (ImRaii.TextWrapPos(ImGuiHelpers.GlobalScale * wrap))
+        using (ImRaii.Tooltip()) {
+            content();
+        }
+    }
+
+    /// <summary>
+    /// Two-column label / value table sized to its content: the label muted, the value beside it. A value with
+    /// line breaks takes one line each; an empty value shows a muted dash. Fits a tooltip or a card.
+    /// </summary>
+    public static void InfoTable(string id, params (string Label, string Value)[] rows) {
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, ImGuiHelpers.ScaledVector2(6, 1));
+        using var table = ImRaii.Table(id, 2, ImGuiTableFlags.SizingFixedFit);
+        if (!table) return;
+
+        foreach (var (label, value) in rows) {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            TextMuted(label);
+            ImGui.TableNextColumn();
+            if (string.IsNullOrEmpty(value))
+                TextMuted("-");
+            else
+                ImGui.TextUnformatted(value);
         }
     }
 

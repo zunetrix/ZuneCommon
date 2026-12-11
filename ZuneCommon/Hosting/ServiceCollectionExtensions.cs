@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 using ZuneCommon.Commands;
+using ZuneCommon.Game.Party;
 using ZuneCommon.Ipc;
 
 namespace ZuneCommon.Hosting;
@@ -76,6 +77,15 @@ public static class ServiceCollectionExtensions {
         where T : class, IFrameworkTickable {
         services.AddSingleton<T>();
         return services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<T>());
+    }
+
+    /// <summary>
+    /// Registers <see cref="PartyService"/> as <see cref="IPartyService"/> and as a tickable. Needs the services of
+    /// <see cref="AddDalamudServices"/>. Register it before the tickables that read the party.
+    /// </summary>
+    public static IServiceCollection AddPartyService(this IServiceCollection services) {
+        services.AddTickableSingleton<PartyService>();
+        return services.AddSingleton<IPartyService>(sp => sp.GetRequiredService<PartyService>());
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ZuneCommon.Commands;
 using ZuneCommon.Game.Party;
 using ZuneCommon.Ipc;
+using ZuneCommon.Peers;
 
 namespace ZuneCommon.Hosting;
 
@@ -86,6 +87,20 @@ public static class ServiceCollectionExtensions {
     public static IServiceCollection AddPartyService(this IServiceCollection services) {
         services.AddTickableSingleton<PartyService>();
         return services.AddSingleton<IPartyService>(sp => sp.GetRequiredService<PartyService>());
+    }
+
+    /// <summary>
+    /// Registers <see cref="PeerNetwork"/> (singleton and tickable) with the options <paramref name="options"/> builds.
+    /// Needs <see cref="AddPartyService"/>, registered before it.
+    /// </summary>
+    public static IServiceCollection AddPeerNetwork(this IServiceCollection services, Func<IServiceProvider, PeerNetworkOptions> options) {
+        services.AddSingleton(sp => new PeerNetwork(
+            options(sp),
+            sp.GetRequiredService<IClientState>(),
+            sp.GetRequiredService<IPlayerState>(),
+            sp.GetRequiredService<IPartyService>(),
+            sp.GetRequiredService<IPluginLog>()));
+        return services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<PeerNetwork>());
     }
 
     /// <summary>

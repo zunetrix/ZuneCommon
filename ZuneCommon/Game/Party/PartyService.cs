@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 
 using Dalamud.Game.Chat;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 
 using ZuneCommon.Hosting;
@@ -13,7 +14,7 @@ public interface IPartyService {
     /// <summary>The latest snapshot (<see cref="PartySnapshot.Empty"/> when logged out). Safe from any thread.</summary>
     PartySnapshot Current { get; }
 
-    /// <summary>Members joined or left, or the leader, a job or a level changed. Raised on the framework thread.</summary>
+    /// <summary>A refresh found a different party (members, leader, or a member's job or level). Raised on the framework thread.</summary>
     event Action<PartyChange>? Changed;
 
     /// <summary>Reads the party again on the next framework tick.</summary>
@@ -21,14 +22,15 @@ public interface IPartyService {
 }
 
 /// <summary>
-/// Keeps <see cref="IPartyService.Current"/> up to date without reading the whole party every frame:
-/// party chat messages, zone changes and login read it on the next tick; otherwise a cheap
-/// <see cref="PartySignature"/> (no allocation) is compared every <see cref="CheckInterval"/>, catching what has no
-/// message (Party Finder, cross-world parties, content ids resolved late). The full read only runs when it changed.
-/// Register with <c>services.AddPartyService()</c>.
+/// Keeps <see cref="IPartyService.Current"/> up to date, event driven: nothing is read until party log messages
+/// (join, leave, leader, disband), a zone change, login or a cross-world party condition change mark it stale; then the
+/// next tick compares a cheap <see cref="PartySignature"/> (no allocation) and reads the members only when it differs.
+/// While the game lists members whose content id is not known yet, it tries again every <see cref="RetryInterval"/>
+/// until they are. Logout publishes <see cref="PartySnapshot.Empty"/>. Use <see cref="IPartyService.RequestRefresh"/>
+/// for anything else. Register with <c>services.AddPartyService()</c>.
 /// </summary>
 public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposable {
-    public static readonly TimeSpan CheckInterval = TimeSpan.FromMilliseconds(500);
+    public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(500);
 
     // party log messages: join, leave, leader changes, disband
     private static readonly ushort[] PartyLogMessageIds = [60, 61, 64, 65, 66, 68, 69, 70, 71, 72, 73];
@@ -37,23 +39,26 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
     private readonly IPlayerState _playerState;
     private readonly IChatGui _chatGui;
     private readonly IDataManager _data;
+    private readonly ICondition _condition;
     private readonly IPluginLog _log;
 
     private PartySnapshot _current = PartySnapshot.Empty;
     private PartySignature _lastSignature;
     private volatile bool _dirty = true;
-    private long _nextCheck;
+    private long _retryAt;
 
-    public PartyService(IClientState clientState, IPlayerState playerState, IChatGui chatGui, IDataManager data, IPluginLog log) {
+    public PartyService(IClientState clientState, IPlayerState playerState, IChatGui chatGui, IDataManager data, ICondition condition, IPluginLog log) {
         _clientState = clientState;
         _playerState = playerState;
         _chatGui = chatGui;
         _data = data;
+        _condition = condition;
         _log = log;
 
         _clientState.Login += OnLogin;
         _clientState.TerritoryChanged += OnTerritoryChanged;
         _chatGui.LogMessage += OnLogMessage;
+        _condition.ConditionChange += OnConditionChange;
     }
 
     public PartySnapshot Current => Volatile.Read(ref _current);
@@ -71,13 +76,17 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
             return;
         }
 
+        if (!_dirty) return;
+
         var now = Environment.TickCount64;
-        if (!_dirty && now < _nextCheck) return;
-        _nextCheck = now + (long)CheckInterval.TotalMilliseconds;
+        if (now < _retryAt) return;
 
         var signature = PartyReader.ReadSignature();
-        // content ids not resolved yet: keep the last snapshot, the next check tries again
-        if (signature.Incomplete) return;
+        if (signature.Incomplete) {
+            // content ids not resolved yet: keep the last snapshot and try again shortly
+            _retryAt = now + (long)RetryInterval.TotalMilliseconds;
+            return;
+        }
 
         var localContentId = _playerState.ContentId;
         if (signature == _lastSignature && Current.LocalContentId == localContentId) {
@@ -105,6 +114,11 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
 
     private void OnTerritoryChanged(uint territoryId) => _dirty = true;
 
+    private void OnConditionChange(ConditionFlag flag, bool value) {
+        if (flag == ConditionFlag.ParticipatingInCrossWorldPartyOrAlliance)
+            _dirty = true;
+    }
+
     private void OnLogMessage(ILogMessage message) {
         if (Array.IndexOf(PartyLogMessageIds, (ushort)message.LogMessageId) >= 0)
             _dirty = true;
@@ -114,5 +128,6 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
         _clientState.Login -= OnLogin;
         _clientState.TerritoryChanged -= OnTerritoryChanged;
         _chatGui.LogMessage -= OnLogMessage;
+        _condition.ConditionChange -= OnConditionChange;
     }
 }

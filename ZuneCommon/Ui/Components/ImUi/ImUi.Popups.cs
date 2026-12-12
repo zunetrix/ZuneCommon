@@ -22,7 +22,7 @@ public static partial class ImUi {
     }
 
     /// <summary>
-    /// The popup border of <see cref="ToolTip"/> (1px, <see cref="Style.Components.TooltipBorderColor"/>), for popups
+    /// The popup border of <see cref="ToolTip(string, int, bool, bool)"/> (1px, <see cref="ComponentsPalette.TooltipBorderColor"/>), for popups
     /// begun another way (combo, menu, modal). ImGui reads it when the popup begins; while pushed it also reaches the
     /// menus opened inside. <paramref name="border"/> false pushes no border at all.
     /// </summary>

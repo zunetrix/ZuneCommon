@@ -62,6 +62,15 @@ public sealed class PartySnapshot {
     /// <summary>In a party and the local player leads it.</summary>
     public bool IsPartyLeader => IsInParty && LocalContentId != 0 && LeaderContentId == LocalContentId;
 
+    /// <summary>Same members (and their values), leader, local player, party id and kind.</summary>
+    public bool SameAs(PartySnapshot other) =>
+        ReferenceEquals(this, other) ||
+        (LocalContentId == other.LocalContentId &&
+         LeaderContentId == other.LeaderContentId &&
+         PartyId == other.PartyId &&
+         IsCrossWorld == other.IsCrossWorld &&
+         _members.AsSpan().SequenceEqual(other._members));
+
     public bool Contains(ulong contentId) => contentId != 0 && Array.IndexOf(_memberCids, contentId) >= 0;
 
     public bool TryGet(ulong contentId, out PartyMember member) {

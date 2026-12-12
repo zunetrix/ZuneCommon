@@ -24,7 +24,7 @@ public interface IPartyService {
 /// <summary>
 /// Keeps <see cref="IPartyService.Current"/> up to date, event driven: nothing is read until party log messages
 /// (join, leave, leader, disband), a zone change, login or a cross-world party condition change mark it stale; then the
-/// next tick compares a cheap <see cref="PartySignature"/> (no allocation) and reads the members only when it differs.
+/// next tick reads it and publishes (and raises <see cref="IPartyService.Changed"/>) only when it differs.
 /// While the game lists members whose content id is not known yet, it tries again every <see cref="RetryInterval"/>
 /// until they are. Logout publishes <see cref="PartySnapshot.Empty"/>. Use <see cref="IPartyService.RequestRefresh"/>
 /// for anything else. Register with <c>services.AddPartyService()</c>.
@@ -43,7 +43,6 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
     private readonly IPluginLog _log;
 
     private PartySnapshot _current = PartySnapshot.Empty;
-    private PartySignature _lastSignature;
     private volatile bool _dirty = true;
     private long _retryAt;
 
@@ -69,10 +68,8 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
 
     public void Tick(IFramework framework) {
         if (!_clientState.IsLoggedIn || !_playerState.IsLoaded) {
-            if (!ReferenceEquals(Current, PartySnapshot.Empty)) {
-                _lastSignature = default;
+            if (!ReferenceEquals(Current, PartySnapshot.Empty))
                 Publish(PartySnapshot.Empty);
-            }
             return;
         }
 
@@ -81,22 +78,16 @@ public sealed class PartyService : IPartyService, IFrameworkTickable, IDisposabl
         var now = Environment.TickCount64;
         if (now < _retryAt) return;
 
-        var signature = PartyReader.ReadSignature();
-        if (signature.Incomplete) {
+        if (!PartyReader.TryRead(_playerState.ContentId, _data, out var snapshot)) {
             // content ids not resolved yet: keep the last snapshot and try again shortly
             _retryAt = now + (long)RetryInterval.TotalMilliseconds;
             return;
         }
 
-        var localContentId = _playerState.ContentId;
-        if (signature == _lastSignature && Current.LocalContentId == localContentId) {
-            _dirty = false;
-            return;
-        }
-
         _dirty = false;
-        _lastSignature = signature;
-        Publish(PartyReader.Read(localContentId, _data));
+        // an event that changed nothing (e.g. a zone change) publishes nothing
+        if (!snapshot.SameAs(Current))
+            Publish(snapshot);
     }
 
     private void Publish(PartySnapshot snapshot) {

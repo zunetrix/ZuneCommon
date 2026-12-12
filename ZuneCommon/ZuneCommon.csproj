@@ -36,6 +36,8 @@
     <PackageReference Include="TinyIpc" Version="5.3.0" />
     <PackageReference Include="XivIpc" Version="0.0.8" />
     <PackageReference Include="protobuf-net" Version="3.4.51" />
+    <!-- Transitive via TinyIpc -> System.Memory.Data; 11.0.0 has GHSA-jhxf-6qff-p2jg / GHSA-mr7c-36pq-2g89 -->
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <!-- Hosting -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
   </ItemGroup>

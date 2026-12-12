@@ -60,7 +60,7 @@ public sealed class PartySnapshot {
     public bool IsInParty => _members.Length > 1;
 
     /// <summary>In a party and the local player leads it.</summary>
-    public bool IsLocalLeader => IsInParty && LocalContentId != 0 && LeaderContentId == LocalContentId;
+    public bool IsPartyLeader => IsInParty && LocalContentId != 0 && LeaderContentId == LocalContentId;
 
     public bool Contains(ulong contentId) => contentId != 0 && Array.IndexOf(_memberCids, contentId) >= 0;
 

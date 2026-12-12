@@ -37,7 +37,7 @@ public sealed class PeerNetworkOptions {
 /// on login (the others answer with their state), its state again only when something in it changes (zone, job,
 /// level, party, data stamp; see <see cref="MarkLocalChanged"/>), and <see cref="PeerMessageType.Goodbye"/> on
 /// logout or unload. Nothing is sent while nothing changes, unless the optional heartbeat is on.
-/// <see cref="Ping"/> asks for an answer on demand (refreshes everyone and measures the round trip).
+/// <see cref="Ping"/> asks for an answer on demand (refreshes everyone; a client that does not answer turns stale).
 /// Messages are applied on the framework thread in <see cref="Tick"/>; <see cref="Peers"/> is safe from any thread.
 /// Register with <c>services.AddPeerNetwork(...)</c>.
 /// </summary>
@@ -108,7 +108,7 @@ public sealed class PeerNetwork : IFrameworkTickable, IDisposable {
     public void Ping(string targetInstanceId = "") {
         if (!_active) return;
         var pingId = ++_pingCounter;
-        _table.PingSent(pingId, targetInstanceId, DateTime.UtcNow);
+        _table.PingSent(targetInstanceId, DateTime.UtcNow);
         Send(PeerMessageType.Ping, BuildPresence(), pingId, targetInstanceId);
         PublishIfChanged();
     }
@@ -208,7 +208,7 @@ public sealed class PeerNetwork : IFrameworkTickable, IDisposable {
                 break;
 
             case PeerMessageType.Pong:
-                if (message.Presence != null) _table.Pong(sender, message.PingId, message.Presence, now);
+                if (message.Presence != null) _table.Pong(sender, message.Presence, now);
                 break;
 
             case PeerMessageType.Goodbye:

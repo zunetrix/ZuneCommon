@@ -17,7 +17,6 @@ public sealed record Peer(
     PeerPresence Presence,
     DateTime LastSeen,
     PeerStatus Status,
-    TimeSpan? RoundTrip,
     bool PingPending) {
     public bool IsOnline => Status == PeerStatus.Online;
     public ulong ContentId => Presence.ContentId;
@@ -38,8 +37,6 @@ public sealed class PeerTable {
         public PeerPresence Presence = new();
         public DateTime LastSeen;
         public DateTime? PingSentAt;
-        public long PingId;
-        public TimeSpan? RoundTrip;
         public PeerStatus Status;
         public DateTime StaleSince;
     }
@@ -60,7 +57,7 @@ public sealed class PeerTable {
                 _changed = false;
                 _snapshot = _entries
                     .Select(pair => new Peer(pair.Key, pair.Key == _localInstanceId, pair.Value.Presence, pair.Value.LastSeen,
-                        pair.Value.Status, pair.Value.RoundTrip, pair.Value.PingSentAt != null))
+                        pair.Value.Status, pair.Value.PingSentAt != null))
                     .OrderBy(p => p.ContentId)
                     .ToList();
             }
@@ -107,27 +104,17 @@ public sealed class PeerTable {
     }
 
     /// <summary>A ping was sent to <paramref name="targetInstanceId"/> (empty = every remote client).</summary>
-    public void PingSent(long pingId, string targetInstanceId, DateTime now) {
+    public void PingSent(string targetInstanceId, DateTime now) {
         foreach (var (id, entry) in _entries) {
             if (id == _localInstanceId) continue;
             if (targetInstanceId.Length > 0 && id != targetInstanceId) continue;
-            entry.PingId = pingId;
             entry.PingSentAt = now;
             _changed = true;
         }
     }
 
-    public void Pong(string instanceId, long pingId, PeerPresence presence, DateTime now) {
-        TimeSpan? roundTrip = null;
-        if (_entries.TryGetValue(instanceId, out var entry) && entry.PingSentAt is { } sentAt && entry.PingId == pingId)
-            roundTrip = now - sentAt;
-
-        Record(instanceId, presence, now);
-        if (roundTrip != null) {
-            _entries[instanceId].RoundTrip = roundTrip;
-            _changed = true;
-        }
-    }
+    /// <summary>An answer to a ping: same as any message (the ping id is not needed, any answer proves it alive).</summary>
+    public void Pong(string instanceId, PeerPresence presence, DateTime now) => Record(instanceId, presence, now);
 
     /// <summary>Applies the timeouts. <paramref name="heartbeatInterval"/> Zero = the heartbeat is off.</summary>
     public void Sweep(DateTime now, TimeSpan heartbeatInterval) {

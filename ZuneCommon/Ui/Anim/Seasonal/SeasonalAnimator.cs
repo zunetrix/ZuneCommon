@@ -45,7 +45,8 @@ public sealed class SeasonalAnimator {
     public void StopPreview() => _preview = null;
 
     /// <summary>Updates (once per frame) and draws the scene into the area, clipped to it.</summary>
-    public void Draw(Vector2 origin, Vector2 size) {
+    /// <param name="intersectClip">See <see cref="ThemeScene.Draw"/>: false to draw past the current child window.</param>
+    public void Draw(Vector2 origin, Vector2 size, bool intersectClip = true) {
         if (size.X < 40f || size.Y < 40f)
             return;
 
@@ -68,7 +69,7 @@ public sealed class SeasonalAnimator {
             _scene.Update(ImGui.GetIO().DeltaTime, size);
         }
 
-        _scene.Draw(origin, size);
+        _scene.Draw(origin, size, intersectClip);
     }
 
     private ThemeScene CreateScene(AnimationTheme theme) {

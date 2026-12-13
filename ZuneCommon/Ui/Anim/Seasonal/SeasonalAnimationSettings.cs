@@ -9,6 +9,8 @@ public enum SeasonalAnimationArea {
     Sidebar,
     /// <summary>Behind the page content.</summary>
     Content,
+    /// <summary>Behind the whole window: sidebar and page content.</summary>
+    Window,
 }
 
 /// <summary>

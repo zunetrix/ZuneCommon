@@ -57,6 +57,7 @@ public static class SeasonalAnimationSettingsUi {
     private static string AreaLabel(SeasonalAnimationArea area) => area switch {
         SeasonalAnimationArea.Sidebar => "Behind the sidebar",
         SeasonalAnimationArea.Content => "Behind the page content",
+        SeasonalAnimationArea.Window => "Behind the whole window",
         _ => area.ToString(),
     };
 

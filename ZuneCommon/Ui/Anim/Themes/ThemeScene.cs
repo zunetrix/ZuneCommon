@@ -47,9 +47,13 @@ public sealed class ThemeScene {
     }
 
     /// <summary>Draws into the current window's draw list, clipped to the area.</summary>
-    public void Draw(Vector2 origin, Vector2 size) {
+    /// <param name="intersectClip">
+    /// False lets the area reach past the current window's clip rect: a child window can draw over its whole
+    /// parent (for example from inside an opaque sidebar panel, before the panel's items).
+    /// </param>
+    public void Draw(Vector2 origin, Vector2 size, bool intersectClip = true) {
         var dl = ImGui.GetWindowDrawList();
-        dl.PushClipRect(origin, origin + size, true);
+        dl.PushClipRect(origin, origin + size, intersectClip);
 
         foreach (var e in _effects)
             if (e.Enabled)

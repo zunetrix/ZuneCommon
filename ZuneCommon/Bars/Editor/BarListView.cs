@@ -95,8 +95,12 @@ public sealed class BarListView {
                     ImGui.AlignTextToFramePadding();
                     if (bar.Condition.Length == 0)
                         ImUi.TextMuted("always");
-                    else
-                        ImGui.TextUnformatted(bar.Condition);
+                    else {
+                        var described = _editor.DescribeCondition(bar.Condition);
+                        ImGui.TextUnformatted(described);
+                        if (described != bar.Condition && ImGui.IsItemHovered())
+                            ImUi.ToolTip(bar.Condition);
+                    }
 
                     ImGui.TableNextColumn();
                     if (ImUi.IconButton(FontAwesomeIcon.Edit, "edit", "Edit"))

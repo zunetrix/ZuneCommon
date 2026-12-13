@@ -109,6 +109,13 @@ public sealed class BarItem
     [JsonPropertyName("mode")]
     public BarCommandMode Mode { get; set; } = BarCommandMode.All;
 
+    /// <summary>
+    /// Width and height of a <see cref="BarItemKind.Spacer"/>, before scaling. 0 on an axis = automatic:
+    /// half an icon (or the text button width) across, one frame high.
+    /// </summary>
+    [JsonPropertyName("spacerSize")]
+    public BarPoint SpacerSize { get; set; } = new(0, 0);
+
     /// <summary>Expression for the host's <see cref="IBarConditionEvaluator"/>; empty = always shown.</summary>
     [JsonPropertyName("condition")]
     public string Condition { get; set; } = string.Empty;

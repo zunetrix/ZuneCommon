@@ -54,6 +54,17 @@ public sealed partial class BarEditorWindow : ThemedWindow {
 
     public BarsService Bars => _bars;
 
+    /// <summary>
+    /// A condition as the builder reads it (character names instead of ids); the expression itself when the builder
+    /// cannot read it, or when there is no catalog.
+    /// </summary>
+    public string DescribeCondition(string condition) {
+        var kinds = _catalog?.Kinds ?? [];
+        return kinds.Count > 0 && BarConditionRows.TryParse(condition, kinds, out var rows) && rows.Rows.Count > 0
+            ? rows.Describe(kinds)
+            : condition;
+    }
+
     private IList<BarConfig> AllBars => _bars.Store.Bars;
 
     /// <summary>Opens the editor on a bar, or on an item of a bar (its tree path is expanded).</summary>

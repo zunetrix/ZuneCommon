@@ -138,6 +138,15 @@ public sealed partial class BarEditorWindow {
             if (item.Kind == BarItemKind.Submenu)
                 ImUi.HelpMarker("A submenu opens its own bar when clicked. Its command is kept, but not run.");
 
+            if (item.Kind == BarItemKind.Spacer) {
+                var spacerSize = item.SpacerSize.ToVector2();
+                if (ImUi.StepSlider2("spacerSize", ref spacerSize, Vector2.Zero, new Vector2(512), 1f, Vector2.Zero, "%.0f", Row("Size"),
+                        "Width and height of the spacer, before scaling. 0 = automatic (half an icon across, one line high).")) {
+                    item.SpacerSize = BarPoint.From(spacerSize);
+                    Changed();
+                }
+            }
+
             if (item.Kind != BarItemKind.Spacer) {
                 var label = item.Label;
                 if (Field("Label") && ImGui.InputText("##label", ref label, 128)) { item.Label = label; Changed(); }

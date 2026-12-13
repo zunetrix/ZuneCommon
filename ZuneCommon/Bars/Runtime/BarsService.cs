@@ -27,7 +27,7 @@ public sealed class BarsService {
     private (Guid? Selected, Action<BarItem> Click, Action<Guid, BarItem, BarDropPlace>? Drop)? _preview;
     // item dragged in a preview (the payload carries no data)
     private Guid? _previewDragged;
-    private const string PreviewPayload = "ZUNE_BAR_PREVIEW_ITEM";
+    private const string PreviewPayload = "BAR_PREVIEW_ITEM";
     // size of each open submenu, measured once it has its real size: keeps it on the screen
     private readonly Dictionary<Guid, Vector2> _submenuSizes = [];
     // frames each submenu has been open: its first frame is hidden and has no real size yet
@@ -190,6 +190,8 @@ public sealed class BarsService {
             var size = hasIcon || layout.ButtonWidth <= 0
                 ? new Vector2(iconSize.X / 2, ImGui.GetFrameHeight())
                 : new Vector2(layout.ButtonWidth * scale, ImGui.GetFrameHeight());
+            if (item.SpacerSize.X > 0) size.X = item.SpacerSize.X * scale;
+            if (item.SpacerSize.Y > 0) size.Y = item.SpacerSize.Y * scale;
             if (_preview == null) {
                 ImGui.Dummy(size);
                 return;

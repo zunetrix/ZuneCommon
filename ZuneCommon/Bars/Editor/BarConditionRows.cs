@@ -37,6 +37,27 @@ public sealed class BarConditionRows {
         return string.Join(Join == BarConditionJoin.Any ? " or " : " and ", parts);
     }
 
+    /// <summary>
+    /// The rows as the builder shows them, for reading: "Character: Name and not In combat". List values show their label
+    /// (a character's name, not its id); a value no longer in the list shows as stored.
+    /// </summary>
+    public string Describe(IReadOnlyList<BarConditionKind> kinds) {
+        var parts = new List<string>();
+        foreach (var row in Rows) {
+            var kind = kinds.FirstOrDefault(k => k.Id == row.KindId);
+            if (kind == null)
+                continue;
+            var text = kind.ValueMode switch {
+                BarConditionValueMode.List =>
+                    $"{kind.Label}: {kind.Values?.Invoke().FirstOrDefault(v => v.Value == row.Value)?.Label ?? row.Value}",
+                BarConditionValueMode.Text => $"{kind.Label} \"{row.Value}\"",
+                _ => kind.Label,
+            };
+            parts.Add(row.Not ? $"not {text}" : text);
+        }
+        return string.Join(Join == BarConditionJoin.Any ? " or " : " and ", parts);
+    }
+
     public static bool TryParse(string? expression, IReadOnlyList<BarConditionKind> kinds, out BarConditionRows rows) {
         rows = new BarConditionRows();
         if (string.IsNullOrWhiteSpace(expression))

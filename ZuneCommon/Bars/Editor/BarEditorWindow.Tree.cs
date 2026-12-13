@@ -11,7 +11,7 @@ using ZuneCommon.Ui;
 namespace ZuneCommon.Bars;
 
 public sealed partial class BarEditorWindow {
-    private const string ItemPayload = "ZUNE_BAR_ITEM";
+    private const string ItemPayload = "BAR_ITEM";
 
     // the item being dragged: the payload carries no data, the id is kept here
     private Guid? _draggedItemId;

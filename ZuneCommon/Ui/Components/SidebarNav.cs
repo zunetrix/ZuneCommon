@@ -37,12 +37,6 @@ public sealed class SidebarNav {
     public bool Collapsible { get; init; } = true;
     public bool Searchable { get; init; } = true;
 
-    /// <summary>
-    /// Draws behind the items, in the panel's own draw list: called with the panel's screen position and size
-    /// at the start of every <see cref="Draw"/> (also when collapsed; check <see cref="Collapsed"/>).
-    /// </summary>
-    public Action<Vector2, Vector2>? DrawBackground { get; set; }
-
     public SidebarNav(string id, float width = 200f) {
         _id = id;
         Width = width;
@@ -62,7 +56,8 @@ public sealed class SidebarNav {
         using (ImRaii.PushColor(ImGuiCol.ChildBg, panelBg).Push(ImGuiCol.Border, Vector4.Zero))
         using (var child = ImRaii.Child($"##{_id}_Nav", new Vector2(width, -1), true, Collapsed ? ImGuiWindowFlags.NoScrollbar : ImGuiWindowFlags.None)) {
             if (child) {
-                DrawBackground?.Invoke(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                // The panel is opaque: what the host window drew behind it is hidden, so the backdrop draws here, behind the items.
+                WindowBackdrop.Current?.DrawPanel(_id, ImGui.GetWindowPos(), ImGui.GetWindowSize(), Collapsed);
                 DrawToolbar();
 
                 _barTarget = null;

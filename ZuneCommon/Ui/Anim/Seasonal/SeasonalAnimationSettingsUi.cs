@@ -34,7 +34,7 @@ public static class SeasonalAnimationSettingsUi {
             ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
             using (var combo = ImRaii.Combo("Area##SeasonalArea", AreaLabel(settings.Area))) {
                 if (combo) {
-                    foreach (var area in Enum.GetValues<SeasonalAnimationArea>()) {
+                    foreach (var area in (ReadOnlySpan<SeasonalAnimationArea>)[SeasonalAnimationArea.Window, SeasonalAnimationArea.Sidebar, SeasonalAnimationArea.Content]) {
                         if (ImGui.Selectable(AreaLabel(area), area == settings.Area)) {
                             settings.Area = area;
                             save();
@@ -55,9 +55,9 @@ public static class SeasonalAnimationSettingsUi {
     }
 
     private static string AreaLabel(SeasonalAnimationArea area) => area switch {
-        SeasonalAnimationArea.Sidebar => "Behind the sidebar",
-        SeasonalAnimationArea.Content => "Behind the page content",
-        SeasonalAnimationArea.Window => "Behind the whole window",
+        SeasonalAnimationArea.Window => "Whole window",
+        SeasonalAnimationArea.Sidebar => "Sidebar only",
+        SeasonalAnimationArea.Content => "Page content only",
         _ => area.ToString(),
     };
 

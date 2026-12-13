@@ -20,7 +20,7 @@ public enum SeasonalAnimationArea {
 public sealed class SeasonalAnimationSettings {
     public bool Enabled { get; set; } = true;
     public float Intensity { get; set; } = 0.6f;
-    public SeasonalAnimationArea Area { get; set; } = SeasonalAnimationArea.Sidebar;
+    public SeasonalAnimationArea Area { get; set; } = SeasonalAnimationArea.Window;
     public bool PauseWhenUnfocused { get; set; } = true;
     public List<SeasonalThemeSettings> Themes { get; set; } = new();
 

@@ -13,10 +13,12 @@ namespace ZuneCommon.Ui;
 /// </summary>
 internal sealed class DetachedWidgetWindow : ThemedWindow {
     public WidgetEntry Entry { get; }
+    private readonly string _backdropKey;
 
     public DetachedWidgetWindow(string ownerId, WidgetEntry entry, Action<WidgetEntry> dock)
         : base($"{entry.Title}{WindowIds.For($"Page_{ownerId}_{entry.Id}")}") {
         Entry = entry;
+        _backdropKey = $"Page_{ownerId}_{entry.Id}";
 
         Size = entry.WindowSize * ImGuiHelpers.GlobalScale;
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -30,8 +32,14 @@ internal sealed class DetachedWidgetWindow : ThemedWindow {
     }
 
     public override void Draw() {
-        Entry.Instance.Show();
-        Entry.Instance.DrawInternal();
+        var backdrop = WindowBackdrop.Current;
+        backdrop?.BeginWindow(_backdropKey);
+        try {
+            Entry.Instance.Show();
+            Entry.Instance.DrawInternal();
+        } finally {
+            backdrop?.EndWindow();
+        }
     }
 
     public override void OnClose() {

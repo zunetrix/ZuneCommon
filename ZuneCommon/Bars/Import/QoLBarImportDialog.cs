@@ -40,6 +40,9 @@ public sealed class QoLBarImportDialog {
         _openRequested = true;
         _error = null;
         _done = null;
+        // the installed QoL Bar is the usual source: list its bars right away
+        _fileBars = null;
+        if (File.Exists(ConfigPath)) ReadFile(ConfigPath);
     }
 
     /// <param name="add">Adds the imported bars to the host's list and saves it.</param>
@@ -49,7 +52,9 @@ public sealed class QoLBarImportDialog {
             _openRequested = false;
         }
 
-        ImGui.SetNextWindowSize(new Vector2(560, 0) * ImGuiHelpers.GlobalScale, ImGuiCond.Appearing);
+        // a fixed size: an auto-fit modal measures nothing on its first frame and opens too short
+        ImGui.SetNextWindowSize(new Vector2(600, 560) * ImGuiHelpers.GlobalScale, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(420, 360) * ImGuiHelpers.GlobalScale, new Vector2(float.MaxValue, float.MaxValue));
         var open = true;
         using var popup = ImRaii.PopupModal(PopupId, ref open, ImGuiWindowFlags.NoSavedSettings);
         if (!popup) return;
@@ -63,11 +68,11 @@ public sealed class QoLBarImportDialog {
                        "hotkeys and docking do not: the summary after the import lists what was left out.");
         ImGui.Spacing();
 
-        DrawExportString(add);
+        DrawConfigFile(add);
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
-        DrawConfigFile(add);
+        DrawExportString(add);
 
         if (_error != null) {
             ImGui.Spacing();
@@ -106,7 +111,7 @@ public sealed class QoLBarImportDialog {
         var path = ConfigPath;
 
         if (_fileBars == null) {
-            ImUi.TextMuted("Reads QoL Bar's settings file (it is not changed) and lists its bars.");
+            ImUi.TextMuted("Reads QoL Bar's settings file (it is not changed) and lists its bars to pick from.");
             using (ImRaii.Disabled(!File.Exists(path))) {
                 if (ImGui.Button("Read QoL Bar's bars##qolRead"))
                     ReadFile(path);

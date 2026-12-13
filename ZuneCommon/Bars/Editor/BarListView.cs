@@ -54,11 +54,12 @@ public sealed class BarListView {
             return;
         }
 
-        using (var table = ImRaii.Table("##barList", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingFixedFit)) {
+        using (var table = ImRaii.Table("##barList", 7, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingFixedFit)) {
             if (table) {
                 ImGui.TableSetupColumn("##order");
                 ImGui.TableSetupColumn("Bar", ImGuiTableColumnFlags.WidthStretch, 1f);
                 ImGui.TableSetupColumn("On");
+                ImGui.TableSetupColumn("Locked");
                 ImGui.TableSetupColumn("Here");
                 ImGui.TableSetupColumn("Condition", ImGuiTableColumnFlags.WidthStretch, 1.5f);
                 ImGui.TableSetupColumn("##actions");
@@ -85,6 +86,17 @@ public sealed class BarListView {
                         bar.Enabled = enabled;
                         Bars.Store.Save();
                     }
+                    if (ImGui.IsItemHovered())
+                        ImUi.ToolTip("Off: the bar is hidden on every client.");
+
+                    ImGui.TableNextColumn();
+                    var locked = bar.Locked;
+                    if (ImGui.Checkbox("##locked", ref locked)) {
+                        bar.Locked = locked;
+                        Bars.Store.Save();
+                    }
+                    if (ImGui.IsItemHovered())
+                        ImUi.ToolTip("Locked: the bar cannot be dragged to another place.");
 
                     ImGui.TableNextColumn();
                     var shown = Bars.IsShown(bar);
@@ -95,12 +107,8 @@ public sealed class BarListView {
                     ImGui.AlignTextToFramePadding();
                     if (bar.Condition.Length == 0)
                         ImUi.TextMuted("always");
-                    else {
-                        var described = _editor.DescribeCondition(bar.Condition);
-                        ImGui.TextUnformatted(described);
-                        if (described != bar.Condition && ImGui.IsItemHovered())
-                            ImUi.ToolTip(bar.Condition);
-                    }
+                    else
+                        ImGui.TextUnformatted(_editor.DescribeCondition(bar.Condition));
 
                     ImGui.TableNextColumn();
                     if (ImUi.IconButton(FontAwesomeIcon.Edit, "edit", "Edit"))

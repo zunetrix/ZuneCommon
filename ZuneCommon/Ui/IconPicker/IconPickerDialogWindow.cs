@@ -36,7 +36,7 @@ public class IconPickerDialogWindow : ThemedWindow {
 
     private float _sidebarWidth = 220f;
 
-    public IconPickerDialogWindow() : base("Icon Picker###IconPIckerDialogWindow") {
+    public IconPickerDialogWindow() : base($"Icon Picker{WindowIds.For("IconPickerDialogWindow")}") {
         Size = ImGuiHelpers.ScaledVector2(650, 480);
         SizeCondition = ImGuiCond.FirstUseEver;
 

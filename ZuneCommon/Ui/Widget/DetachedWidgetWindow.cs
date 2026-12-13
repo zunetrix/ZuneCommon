@@ -15,7 +15,7 @@ internal sealed class DetachedWidgetWindow : ThemedWindow {
     public WidgetEntry Entry { get; }
 
     public DetachedWidgetWindow(string ownerId, WidgetEntry entry, Action<WidgetEntry> dock)
-        : base($"{entry.Title}###MopPage_{ownerId}_{entry.Id}") {
+        : base($"{entry.Title}{WindowIds.For($"Page_{ownerId}_{entry.Id}")}") {
         Entry = entry;
 
         Size = entry.WindowSize * ImGuiHelpers.GlobalScale;

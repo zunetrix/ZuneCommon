@@ -28,6 +28,8 @@ public sealed class BarsService {
     // item dragged in a preview (the payload carries no data)
     private Guid? _previewDragged;
     private const string PreviewPayload = "ZUNE_BAR_PREVIEW_ITEM";
+    // size of each submenu last frame, to keep it on the screen
+    private readonly Dictionary<Guid, Vector2> _submenuSizes = [];
 
     public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null) {
         _store = store;
@@ -107,7 +109,7 @@ public sealed class BarsService {
         try {
             using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale);
             ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
-            DrawItems(null, items, layout, scale, stayOpen: true);
+            DrawItems(null, items, layout, scale, stayOpen: true, parentSide: null);
         } finally {
             ImGui.SetWindowFontScale(1f);
             _preview = null;
@@ -136,7 +138,7 @@ public sealed class BarsService {
         if (ImGui.Begin($"##ZuneBar{bar.Id}", flags)) {
             ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
             using (ImRaii.PushId(bar.Id.ToString()))
-                DrawItems(bar, bar.Items, layout, scale, stayOpen: true);
+                DrawItems(bar, bar.Items, layout, scale, stayOpen: true, parentSide: null);
 
             // dragged to a new place: save once the mouse is released
             var position = ImGui.GetWindowPos();
@@ -149,7 +151,8 @@ public sealed class BarsService {
         ImGui.End();
     }
 
-    private void DrawItems(BarConfig? bar, List<BarItem> items, BarLayout layout, float scale, bool stayOpen) {
+    /// <param name="parentSide">Side the submenu holding these items opened on; null for the bar itself.</param>
+    private void DrawItems(BarConfig? bar, List<BarItem> items, BarLayout layout, float scale, bool stayOpen, BarSubmenuDirection? parentSide) {
         var drawn = 0;
         for (var i = 0; i < items.Count; i++) {
             var item = items[i];
@@ -163,11 +166,11 @@ public sealed class BarsService {
 
             using var id = ImRaii.PushId(item.Id.ToString());
             using var faded = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.35f, !shown);
-            DrawItem(bar, item, layout, scale, stayOpen);
+            DrawItem(bar, item, layout, scale, stayOpen, parentSide);
         }
     }
 
-    private void DrawItem(BarConfig? bar, BarItem item, BarLayout layout, float scale, bool stayOpen) {
+    private void DrawItem(BarConfig? bar, BarItem item, BarLayout layout, float scale, bool stayOpen, BarSubmenuDirection? parentSide) {
         var iconSize = new Vector2(layout.IconSize * scale);
         var hasIcon = item.Icon is { IconId: > 0 };
 
@@ -206,7 +209,7 @@ public sealed class BarsService {
             ItemContextRequested?.Invoke(bar, item);
 
         if (item.Kind == BarItemKind.Submenu) {
-            DrawSubmenu(bar, item, clicked);
+            DrawSubmenu(bar, item, clicked, parentSide);
             return;
         }
 
@@ -217,14 +220,31 @@ public sealed class BarsService {
         }
     }
 
-    private void DrawSubmenu(BarConfig bar, BarItem item, bool clicked) {
+    private void DrawSubmenu(BarConfig bar, BarItem item, bool clicked, BarSubmenuDirection? parentSide) {
         const string popupId = "##submenu";
+        // the button just drawn, and the window holding it (the bar or the parent submenu)
+        var buttonMin = ImGui.GetItemRectMin();
+        var buttonMax = ImGui.GetItemRectMax();
+        var windowMin = ImGui.GetWindowPos();
+        var windowMax = windowMin + ImGui.GetWindowSize();
         if (clicked)
             ImGui.OpenPopup(popupId);
 
         var submenu = item.Submenu;
         if (submenu == null)
             return;
+
+        // placed every frame, so it follows a bar being dragged; AtMouse leaves ImGui's own placement
+        BarSubmenuDirection? side = null;
+        if (bar.SubmenuDirection != BarSubmenuDirection.AtMouse && ImGui.IsPopupOpen(popupId)) {
+            var viewport = ImGui.GetMainViewport();
+            var screenMin = viewport.Pos;
+            var screenMax = viewport.Pos + viewport.Size;
+            Vector2? size = _submenuSizes.TryGetValue(item.Id, out var known) ? known : null;
+            side = BarSubmenuPlacement.Resolve(parentSide ?? bar.SubmenuDirection, buttonMin, buttonMax, windowMin, windowMax, screenMin, screenMax, size);
+            var (position, pivot) = BarSubmenuPlacement.Place(side.Value, buttonMin, buttonMax, windowMin, windowMax, screenMin, screenMax, size);
+            ImGui.SetNextWindowPos(position, ImGuiCond.Always, pivot);
+        }
 
         var scale = ImGuiHelpers.GlobalScale * submenu.Layout.Scale;
         using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, submenu.Layout.Spacing.ToVector2() * scale)
@@ -233,8 +253,9 @@ public sealed class BarsService {
         if (!popup)
             return;
 
+        _submenuSizes[item.Id] = ImGui.GetWindowSize();
         ImGui.SetWindowFontScale(submenu.Layout.FontScale * submenu.Layout.Scale);
-        DrawItems(bar, submenu.Items, submenu.Layout, scale, submenu.StayOpen);
+        DrawItems(bar, submenu.Items, submenu.Layout, scale, submenu.StayOpen, side);
     }
 
     private void PreviewDragAndDrop(BarItem item, Action<Guid, BarItem, BarDropPlace> drop) {

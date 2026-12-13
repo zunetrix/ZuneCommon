@@ -80,26 +80,42 @@ public sealed partial class BarEditorWindow {
             var name = bar.Name;
             if (Field("Name") && ImGui.InputText("##name", ref name, 128)) { bar.Name = name; Changed(); }
 
+            Row("Options");
             var enabled = bar.Enabled;
-            if (Field("Enabled") && ImGui.Checkbox("##enabled", ref enabled)) { bar.Enabled = enabled; Changed(); }
-
+            if (ImGui.Checkbox("Enabled##enabled", ref enabled)) { bar.Enabled = enabled; Changed(); }
+            ImUi.ToolTip("Off: the bar is not shown on any client.");
+            ImGui.SameLine();
             var locked = bar.Locked;
-            if (Field("Locked") && ImGui.Checkbox("##locked", ref locked)) { bar.Locked = locked; Changed(); }
-            ImUi.HelpMarker("A locked bar cannot be dragged.");
-
+            if (ImGui.Checkbox("Locked##locked", ref locked)) { bar.Locked = locked; Changed(); }
+            ImUi.ToolTip("A locked bar cannot be dragged.");
+            ImGui.SameLine();
             var clickThrough = bar.ClickThrough;
-            if (Field("Click-through") && ImGui.Checkbox("##clickThrough", ref clickThrough)) { bar.ClickThrough = clickThrough; Changed(); }
-            ImUi.HelpMarker("Mouse input goes through the bar to the game: its buttons cannot be clicked.");
+            if (ImGui.Checkbox("Click-through##clickThrough", ref clickThrough)) { bar.ClickThrough = clickThrough; Changed(); }
+            ImUi.ToolTip("Mouse input goes through the bar to the game: its buttons cannot be clicked.");
 
+            var submenuDirection = bar.SubmenuDirection;
+            if (Field("Submenus open") && ImUi.EnumCombo("##submenuDirection", ref submenuDirection,
+                    labelsOverride: ["Auto (away from the screen edge)", "Above", "Below", "Left", "Right", "At the mouse"])) {
+                bar.SubmenuDirection = submenuDirection;
+                Changed();
+            }
+            ImUi.HelpMarker("Side of the bar where a submenu opens, centered on its button. Auto: above when the bar is in the "
+                + "lower half of the screen, below otherwise. A submenu inside a submenu opens on the same side, past its parent.");
+        }
+
+        if (ImUi.Section("Position##barPosition")) {
+            var screen = ImGui.GetMainViewport().Size;
             var position = bar.Placement.Position.ToVector2();
-            if (Field("Position") && ImGui.DragFloat2("##position", ref position, 1f)) {
+            var defaultPosition = new BarPlacement().Position.ToVector2();
+            if (ImUi.StepSlider2("position", ref position, Vector2.Zero, Vector2.Max(screen, Vector2.One), 1f, defaultPosition,
+                    "%.0f", Row("Top-left"), "Top-left corner of the bar, in screen pixels. Dragging the bar also moves it.")) {
                 bar.Placement.Position = BarPoint.From(position);
                 Changed();
             }
         }
 
         if (ImUi.Section("Layout##barLayout"))
-            DrawLayout(bar.Layout);
+            DrawLayout(bar.Layout, new BarLayout());
 
         if (ImUi.Section("Visibility##barVisibility"))
             DrawConditionEditor(bar, bar.Condition, value => bar.Condition = value);
@@ -133,7 +149,11 @@ public sealed partial class BarEditorWindow {
                     item.Color = ImGui.ColorConvertFloat4ToU32(color);
                     Changed();
                 }
-                ImUi.HelpMarker("Text color of a text button, tint of an icon.");
+                if (ImGui.IsItemClicked(ImGuiMouseButton.Right) && item.Color != 0xFFFFFFFF) {
+                    item.Color = 0xFFFFFFFF;
+                    Changed();
+                }
+                ImUi.HelpMarker("Text color of a text button, tint of an icon. Right-click the color to reset it to white.");
             }
         }
 
@@ -149,7 +169,7 @@ public sealed partial class BarEditorWindow {
             if (Field("Stay open") && ImGui.Checkbox("##stayOpen", ref stayOpen)) { submenu.StayOpen = stayOpen; Changed(); }
             ImUi.HelpMarker("Clicking a button inside does not close the submenu.");
             ImUi.TextMuted($"{submenu.Items.Count} item(s). Add with the tree toolbar while the submenu is selected, or drop items on it.");
-            DrawLayout(submenu.Layout);
+            DrawLayout(submenu.Layout, new BarSubmenu().Layout);
         }
 
         if (ImUi.Section("Visibility##itemVisibility"))
@@ -202,14 +222,17 @@ public sealed partial class BarEditorWindow {
             return;
 
         var zoom = current.Zoom;
-        if (Field("Zoom") && ImGui.SliderFloat("##zoom", ref zoom, 0.5f, 3f, "%.2f")) { current.Zoom = zoom; Changed(); }
+        if (ImUi.StepSlider("zoom", ref zoom, 0.5f, 3f, 0.05f, 1f, "%.2f", Row("Zoom"), "1 = whole icon, 2 = its center half.")) {
+            current.Zoom = zoom;
+            Changed();
+        }
 
         var offset = current.Offset.ToVector2();
-        if (Field("Offset") && ImGui.SliderFloat2("##offset", ref offset, -0.5f, 0.5f, "%.2f")) {
+        if (ImUi.StepSlider2("offset", ref offset, new Vector2(-0.5f), new Vector2(0.5f), 0.01f, Vector2.Zero, "%.2f", Row("Offset"),
+                "Moves the visible area of a zoomed icon, in icon widths.")) {
             current.Offset = BarPoint.From(offset);
             Changed();
         }
-        ImUi.HelpMarker("Moves the visible area of a zoomed icon.");
 
         var highRes = current.HighRes;
         if (Field("High resolution") && ImGui.Checkbox("##highRes", ref highRes)) { current.HighRes = highRes; Changed(); }
@@ -233,40 +256,74 @@ public sealed partial class BarEditorWindow {
             _bars.Run(bar, item);
     }
 
-    private void DrawLayout(BarLayout layout) {
+    /// <param name="defaults">Values a right-click resets to (a bar and a submenu have different defaults).</param>
+    private void DrawLayout(BarLayout layout, BarLayout defaults) {
+        ImUi.SectionLabel("Arrangement");
+
         var columns = layout.Columns;
-        if (Field("Columns") && ImGui.InputInt("##columns", ref columns)) { layout.Columns = Math.Max(0, columns); Changed(); }
-        ImUi.HelpMarker("Items per row. 0 = all on one row.");
-
-        var buttonWidth = layout.ButtonWidth;
-        if (Field("Button width") && ImGui.DragFloat("##buttonWidth", ref buttonWidth, 1f, 0f, 600f, "%.0f")) { layout.ButtonWidth = buttonWidth; Changed(); }
-        ImUi.HelpMarker("Width of text buttons. 0 = fit the label.");
-
-        var iconSize = layout.IconSize;
-        if (Field("Icon size") && ImGui.DragFloat("##iconSize", ref iconSize, 0.5f, 12f, 160f, "%.0f")) { layout.IconSize = iconSize; Changed(); }
-
-        var scale = layout.Scale;
-        if (Field("Scale") && ImGui.DragFloat("##scale", ref scale, 0.01f, 0.25f, 4f, "%.2f")) { layout.Scale = scale; Changed(); }
-
-        var fontScale = layout.FontScale;
-        if (Field("Font scale") && ImGui.DragFloat("##fontScale", ref fontScale, 0.01f, 0.25f, 4f, "%.2f")) { layout.FontScale = fontScale; Changed(); }
+        if (ImUi.StepSlider("columns", ref columns, 0, 24, 1, defaults.Columns, "%d", Row("Columns"),
+                "Items per row. 0 = all on one row.")) {
+            layout.Columns = columns;
+            Changed();
+        }
 
         var spacing = layout.Spacing.ToVector2();
-        if (Field("Spacing") && ImGui.DragFloat2("##spacing", ref spacing, 0.25f, 0f, 64f, "%.0f")) {
+        if (ImUi.StepSlider2("spacing", ref spacing, Vector2.Zero, new Vector2(64), 1f, defaults.Spacing.ToVector2(), "%.0f", Row("Spacing"),
+                "Gap between items, and the margin around them, before scaling.")) {
             layout.Spacing = BarPoint.From(spacing);
             Changed();
         }
 
+        ImUi.SectionLabel("Size");
+
+        var scale = layout.Scale;
+        if (ImUi.StepSlider("scale", ref scale, 0.25f, 4f, 0.05f, defaults.Scale, "%.2f", Row("Scale"),
+                "Scales everything: icons, buttons, text and spacing.")) {
+            layout.Scale = scale;
+            Changed();
+        }
+
+        var iconSize = layout.IconSize;
+        if (ImUi.StepSlider("iconSize", ref iconSize, 12f, 160f, 1f, defaults.IconSize, "%.0f px", Row("Icon size"),
+                "Side of icon buttons, before scaling.")) {
+            layout.IconSize = iconSize;
+            Changed();
+        }
+
+        var buttonWidth = layout.ButtonWidth;
+        if (ImUi.StepSlider("buttonWidth", ref buttonWidth, 0f, 600f, 5f, defaults.ButtonWidth,
+                buttonWidth <= 0 ? "fit the label" : "%.0f px", Row("Button width"),
+                "Width of text buttons, before scaling. 0 = fit the label.")) {
+            layout.ButtonWidth = buttonWidth;
+            Changed();
+        }
+
+        var fontScale = layout.FontScale;
+        if (ImUi.StepSlider("fontScale", ref fontScale, 0.25f, 4f, 0.05f, defaults.FontScale, "%.2f", Row("Font scale"),
+                "Text size, on top of Scale.")) {
+            layout.FontScale = fontScale;
+            Changed();
+        }
+
+        ImUi.SectionLabel("Look");
+
         var noBackground = layout.NoBackground;
         if (Field("No background") && ImGui.Checkbox("##noBackground", ref noBackground)) { layout.NoBackground = noBackground; Changed(); }
+        ImUi.HelpMarker("Only the buttons are drawn, without the window behind them.");
     }
 
     /// <summary>Label on the left, the next control filling the rest of the line. Always true (reads as a guard).</summary>
     private static bool Field(string label) {
+        ImGui.SetNextItemWidth(Row(label));
+        return true;
+    }
+
+    /// <summary>Label on the left; returns the width left for the control, keeping room for a help marker.</summary>
+    private static float Row(string label) {
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(label);
         ImGui.SameLine(LabelWidth * ImGuiHelpers.GlobalScale);
-        ImGui.SetNextItemWidth(MathF.Max(120f * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X - 30f * ImGuiHelpers.GlobalScale));
-        return true;
+        var helpWidth = ImGui.CalcTextSize("(?)").X + ImGui.GetStyle().ItemSpacing.X * 2;
+        return MathF.Max(120f * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X - helpWidth);
     }
 }

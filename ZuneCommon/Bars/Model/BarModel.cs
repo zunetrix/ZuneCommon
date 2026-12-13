@@ -37,8 +37,26 @@ public sealed class BarConfig
     [JsonPropertyName("clickThrough")]
     public bool ClickThrough { get; set; }
 
+    /// <summary>Side of its button where a submenu of this bar opens.</summary>
+    [JsonPropertyName("submenuDirection")]
+    public BarSubmenuDirection SubmenuDirection { get; set; } = BarSubmenuDirection.Auto;
+
     [JsonPropertyName("items")]
     public List<BarItem> Items { get; set; } = [];
+}
+
+/// <summary>Where a submenu opens, next to the button that opens it.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<BarSubmenuDirection>))]
+public enum BarSubmenuDirection
+{
+    /// <summary>Above when the button is in the lower half of the screen, below otherwise.</summary>
+    Auto,
+    Above,
+    Below,
+    Left,
+    Right,
+    /// <summary>At the mouse cursor, over the button.</summary>
+    AtMouse,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<BarItemKind>))]

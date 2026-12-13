@@ -31,6 +31,12 @@ public static class QoLBarImporter {
     private const int DockTop = 0, DockRight = 1, DockBottom = 2, DockLeft = 3, DockUndocked = 4;
     private const int VisibilitySlide = 0;
 
+    /// <summary>
+    /// QoL Bar icon buttons are one text line high: its 17 px font plus the frame padding (3 px above and below with
+    /// Dalamud's style). The icon size here is set directly, so imported bars get that instead of the default.
+    /// </summary>
+    public const float IconSize = 23;
+
     /// <summary>Reads an export string of a bar or of a single shortcut (which becomes a bar with that one item).</summary>
     /// <param name="screen">Game window size, to turn QoL Bar's relative positions into pixels.</param>
     /// <exception cref="FormatException">Not a QoL Bar export string, or an old format.</exception>
@@ -102,12 +108,21 @@ public static class QoLBarImporter {
             Layout = new BarLayout {
                 Columns = Int(source, "co", 0),
                 ButtonWidth = Int(source, "bW", 100),
+                IconSize = IconSize,
                 Scale = Float(source, "s", 1f),
                 FontScale = Float(source, "fS", 1f),
                 Spacing = Point(source, "sp", new BarPoint(8, 4)),
                 NoBackground = Bool(source, "nB", false),
             },
             Placement = new BarPlacement { Position = Position(source, screen) },
+            // QoL Bar opens categories away from the edge the bar is docked to
+            SubmenuDirection = Int(source, "d", DockBottom) switch {
+                DockTop => BarSubmenuDirection.Below,
+                DockBottom => BarSubmenuDirection.Above,
+                DockLeft => BarSubmenuDirection.Right,
+                DockRight => BarSubmenuDirection.Left,
+                _ => BarSubmenuDirection.Auto,
+            },
         };
         if (bar.Name.Length == 0) bar.Name = "QoL Bar";
 
@@ -162,6 +177,7 @@ public static class QoLBarImporter {
                     Layout = new BarLayout {
                         Columns = Int(source, "cC", 1),
                         ButtonWidth = Int(source, "cW", 140),
+                        IconSize = IconSize,
                         Scale = Float(source, "cS", 1f),
                         FontScale = Float(source, "cF", 1f),
                         Spacing = Point(source, "cSp", new BarPoint(8, 4)),

@@ -38,6 +38,9 @@ public sealed class BarsService {
     private readonly Dictionary<Guid, long> _submenuLeftAt = [];
     // set by an open submenu holding the mouse (itself, its button or a submenu inside it), read by its parent
     private bool _pointerInSubmenu;
+    // set by a button that ran inside a submenu without StayOpen: each submenu it opened from closes, up to the bar or a
+    // submenu with StayOpen (ImGui.CloseCurrentPopup closes one level only)
+    private bool _closeSubmenus;
     // time the mouse may spend outside before a CloseOnLeave submenu closes: enough to cross the gap from the button
     private const int CloseOnLeaveDelayMs = 350;
 
@@ -162,6 +165,8 @@ public sealed class BarsService {
             ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
             using (ImRaii.PushId(bar.Id.ToString()))
                 DrawItems(bar, bar.Items, layout, scale, stayOpen: true, parentSide: null);
+            // the chain of submenus closed up to the bar
+            _closeSubmenus = false;
 
             // dragged on this client: pressed on the bar, then released somewhere else. A position that differs for any
             // other reason (ImGui keeping the bar inside a smaller game window) is not saved: with synced bars it would
@@ -252,8 +257,9 @@ public sealed class BarsService {
 
         if (clicked) {
             Run(bar, item);
+            // closes this submenu and the ones it opened from, up to the bar or a submenu that stays open (DrawSubmenu)
             if (!stayOpen)
-                ImGui.CloseCurrentPopup();
+                _closeSubmenus = true;
         }
     }
 
@@ -309,6 +315,13 @@ public sealed class BarsService {
         var outer = _pointerInSubmenu;
         _pointerInSubmenu = false;
         DrawItems(bar, submenu.Items, submenu.Layout, scale, submenu.StayOpen, side);
+        // a button ran in here or in a submenu opened from here: close, unless this one stays open
+        if (_closeSubmenus) {
+            if (submenu.StayOpen)
+                _closeSubmenus = false;
+            else
+                ImGui.CloseCurrentPopup();
+        }
         var inside = _pointerInSubmenu
             || ImGui.IsMouseHoveringRect(popupMin, popupMax, false)
             || ImGui.IsMouseHoveringRect(buttonMin, buttonMax, false);

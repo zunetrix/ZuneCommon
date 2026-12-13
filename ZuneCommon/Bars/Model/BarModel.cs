@@ -151,11 +151,34 @@ public sealed class BarSubmenu
     public List<BarItem> Items { get; set; } = [];
 }
 
+/// <summary>
+/// Where a bar is. <see cref="Relative"/> keeps it at the same place of the game window when the window is resized, and
+/// on clients with other window sizes; <see cref="Position"/> is the fallback for bars saved before it existed.
+/// Read and write it with <see cref="ScreenPosition"/> and <see cref="SetScreenPosition"/>.
+/// </summary>
 public sealed class BarPlacement
 {
-    /// <summary>Top-left corner of the bar, in screen pixels.</summary>
+    /// <summary>Top-left corner of the bar, in pixels, on the client that placed it last.</summary>
     [JsonPropertyName("position")]
     public BarPoint Position { get; set; } = new(200, 200);
+
+    /// <summary>Top-left corner of the bar as a fraction of the game window (0..1 on each axis); null = use <see cref="Position"/>.</summary>
+    [JsonPropertyName("relative")]
+    public BarPoint? Relative { get; set; }
+
+    /// <summary>Top-left corner in screen pixels, in the game window at <paramref name="windowPos"/> of <paramref name="windowSize"/>.</summary>
+    public System.Numerics.Vector2 ScreenPosition(System.Numerics.Vector2 windowPos, System.Numerics.Vector2 windowSize) =>
+        Relative is { } r && windowSize.X > 0 && windowSize.Y > 0
+            ? windowPos + r.ToVector2() * windowSize
+            : Position.ToVector2();
+
+    /// <summary>Places the top-left corner at <paramref name="screenPosition"/> (pixels) of the game window given.</summary>
+    public void SetScreenPosition(System.Numerics.Vector2 screenPosition, System.Numerics.Vector2 windowPos, System.Numerics.Vector2 windowSize) {
+        Position = BarPoint.From(screenPosition);
+        Relative = windowSize.X > 0 && windowSize.Y > 0
+            ? BarPoint.From((screenPosition - windowPos) / windowSize)
+            : null;
+    }
 }
 
 public sealed class BarLayout

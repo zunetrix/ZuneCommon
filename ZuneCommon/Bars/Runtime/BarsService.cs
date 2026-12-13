@@ -126,10 +126,23 @@ public sealed class BarsService {
         }
     }
 
+    /// <summary>Top-left corner of a bar in this game window, in screen pixels.</summary>
+    public static Vector2 ScreenPosition(BarPlacement placement) {
+        var viewport = ImGui.GetMainViewport();
+        return placement.ScreenPosition(viewport.Pos, viewport.Size);
+    }
+
+    /// <summary>Places a bar at <paramref name="screenPosition"/> of this game window (also kept as a fraction of it).</summary>
+    public static void SetScreenPosition(BarPlacement placement, Vector2 screenPosition) {
+        var viewport = ImGui.GetMainViewport();
+        placement.SetScreenPosition(screenPosition, viewport.Pos, viewport.Size);
+    }
+
     private void DrawBar(BarConfig bar) {
         var layout = bar.Layout;
         var scale = ImGuiHelpers.GlobalScale * layout.Scale;
-        var stored = bar.Placement.Position.ToVector2();
+        // from the stored fraction of the game window: changes when the window is resized, and then the bar follows it
+        var stored = ScreenPosition(bar.Placement);
 
         if (!_appliedPositions.TryGetValue(bar.Id, out var applied) || applied != stored) {
             ImGui.SetNextWindowPos(stored);
@@ -158,8 +171,8 @@ public sealed class BarsService {
                 _pressPositions[bar.Id] = position;
             else if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && _pressPositions.Remove(bar.Id, out var pressedAt)
                      && !bar.Locked && position != pressedAt && position != stored) {
-                bar.Placement.Position = BarPoint.From(position);
-                _appliedPositions[bar.Id] = position;
+                SetScreenPosition(bar.Placement, position);
+                _appliedPositions[bar.Id] = ScreenPosition(bar.Placement);
                 _store.Save();
             }
         }

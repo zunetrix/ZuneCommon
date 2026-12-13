@@ -84,10 +84,8 @@ public sealed partial class BarEditorWindow : ThemedWindow {
     /// <summary>Adds a bar named "Bar N" near the top-left third of the screen.</summary>
     public static BarConfig CreateBar(IList<BarConfig> bars) {
         var viewport = ImGui.GetMainViewport();
-        var bar = new BarConfig {
-            Name = $"Bar {bars.Count + 1}",
-            Placement = new BarPlacement { Position = BarPoint.From(viewport.Pos + viewport.Size / 3) },
-        };
+        var bar = new BarConfig { Name = $"Bar {bars.Count + 1}" };
+        bar.Placement.SetScreenPosition(viewport.Pos + viewport.Size / 3, viewport.Pos, viewport.Size);
         bars.Add(bar);
         return bar;
     }

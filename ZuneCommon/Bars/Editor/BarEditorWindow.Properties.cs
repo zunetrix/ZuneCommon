@@ -109,12 +109,14 @@ public sealed partial class BarEditorWindow {
         }
 
         if (ImUi.Section("Position##barPosition")) {
-            var screen = ImGui.GetMainViewport().Size;
-            var position = bar.Placement.Position.ToVector2();
+            // pixels of this game window; stored as a fraction of it too, so the bar follows a resize and other window sizes
+            var viewport = ImGui.GetMainViewport();
+            var position = BarsService.ScreenPosition(bar.Placement) - viewport.Pos;
             var defaultPosition = new BarPlacement().Position.ToVector2();
-            if (ImUi.StepSlider2("position", ref position, Vector2.Zero, Vector2.Max(screen, Vector2.One), 1f, defaultPosition,
-                    "%.0f", Row("Top-left"), "Top-left corner of the bar, in screen pixels. Dragging the bar also moves it.")) {
-                bar.Placement.Position = BarPoint.From(position);
+            if (ImUi.StepSlider2("position", ref position, Vector2.Zero, Vector2.Max(viewport.Size, Vector2.One), 1f, defaultPosition,
+                    "%.0f", Row("Top-left"), "Top-left corner of the bar, in pixels of the game window. The bar keeps the same place "
+                    + "of the window when it is resized, and on clients with another window size. Dragging the bar also moves it.")) {
+                BarsService.SetScreenPosition(bar.Placement, viewport.Pos + position);
                 Changed();
             }
         }

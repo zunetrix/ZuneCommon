@@ -36,7 +36,7 @@ public sealed class BarListView {
             if (ImUi.IconButton(FontAwesomeIcon.Paste, "pasteBar", "Paste a copied bar as a new bar"))
                 deferred = () => {
                     if (BarClipboard.TryGetBar(out var pasted)) {
-                        pasted.Placement.Position = new BarPoint(pasted.Placement.Position.X + 20, pasted.Placement.Position.Y + 20);
+                        BarsService.SetScreenPosition(pasted.Placement, BarsService.ScreenPosition(pasted.Placement) + new Vector2(20));
                         bars.Add(pasted);
                     }
                 };
@@ -122,7 +122,7 @@ public sealed class BarListView {
                         deferred = () => {
                             var copy = BarTree.Clone(source);
                             copy.Name = $"{source.Name} (copy)";
-                            copy.Placement.Position = new BarPoint(source.Placement.Position.X + 20, source.Placement.Position.Y + 20);
+                            BarsService.SetScreenPosition(copy.Placement, BarsService.ScreenPosition(source.Placement) + new Vector2(20));
                             bars.Insert(bars.IndexOf(source) + 1, copy);
                         };
                     }

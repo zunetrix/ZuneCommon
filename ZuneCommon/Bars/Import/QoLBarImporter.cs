@@ -39,8 +39,9 @@ public static class QoLBarImporter {
 
     /// <summary>Reads an export string of a bar or of a single shortcut (which becomes a bar with that one item).</summary>
     /// <param name="screen">Game window size, to turn QoL Bar's relative positions into pixels.</param>
+    /// <param name="monitor">Size of the main monitor: QoL Bar places an undocked bar in fractions of it; null = <paramref name="screen"/>.</param>
     /// <exception cref="FormatException">Not a QoL Bar export string, or an old format.</exception>
-    public static QoLBarImportResult FromExportString(string text, Vector2 screen) {
+    public static QoLBarImportResult FromExportString(string text, Vector2 screen, Vector2? monitor = null) {
         string json;
         try {
             var bytes = Convert.FromBase64String(text.Trim());
@@ -57,7 +58,7 @@ public static class QoLBarImporter {
         var notes = new Notes();
 
         if (TryGet(root, "b2", out var bar)) {
-            result.Bars.Add(ConvertBar(bar, screen, notes));
+            result.Bars.Add(ConvertBar(bar, screen, monitor ?? screen, notes));
         } else if (TryGet(root, "s2", out var shortcut)) {
             var item = ConvertShortcut(shortcut, notes);
             result.Bars.Add(new BarConfig {
@@ -88,18 +89,19 @@ public static class QoLBarImporter {
     }
 
     /// <summary>Converts bars picked from <see cref="ReadConfig"/>.</summary>
-    public static QoLBarImportResult FromConfig(IEnumerable<QoLBarFileBar> bars, Vector2 screen) {
+    /// <inheritdoc cref="FromExportString" path="/param[@name='screen' or @name='monitor']"/>
+    public static QoLBarImportResult FromConfig(IEnumerable<QoLBarFileBar> bars, Vector2 screen, Vector2? monitor = null) {
         var result = new QoLBarImportResult();
         var notes = new Notes();
         foreach (var bar in bars)
-            result.Bars.Add(ConvertBar(bar.Source, screen, notes));
+            result.Bars.Add(ConvertBar(bar.Source, screen, monitor ?? screen, notes));
         result.Notes.AddRange(notes.Lines());
         return result;
     }
 
     // conversion
 
-    internal static BarConfig ConvertBar(JsonElement source, Vector2 screen, Notes notes) {
+    internal static BarConfig ConvertBar(JsonElement source, Vector2 screen, Vector2 monitor, Notes notes) {
         var bar = new BarConfig {
             Name = Str(source, "n", string.Empty),
             Enabled = !Bool(source, "h", false),
@@ -114,7 +116,7 @@ public static class QoLBarImporter {
                 Spacing = Point(source, "sp", new BarPoint(8, 4)),
                 NoBackground = Bool(source, "nB", false),
             },
-            Placement = new BarPlacement { Position = Position(source, screen) },
+            Placement = Placement(source, screen, monitor),
             // QoL Bar opens categories away from the edge the bar is docked to
             SubmenuDirection = Int(source, "d", DockBottom) switch {
                 DockTop => BarSubmenuDirection.Below,
@@ -233,15 +235,24 @@ public static class QoLBarImporter {
         if (iconId <= 0) label = label.Length > 0 ? label : shown;
     }
 
+    /// <summary>The pixel position below, also as a fraction of the game window: the bar follows a resize of the window.</summary>
+    private static BarPlacement Placement(JsonElement source, Vector2 screen, Vector2 monitor) {
+        var placement = new BarPlacement();
+        placement.SetScreenPosition(Position(source, screen, monitor).ToVector2(), Vector2.Zero, screen);
+        return placement;
+    }
+
     /// <summary>
-    /// Pixel position from QoL Bar's: a fraction of the screen, from the screen edge the bar is docked to
-    /// (or from the top-left corner when undocked). The bar size is unknown here, so it is approximate.
+    /// Pixel position in the game window from QoL Bar's: a fraction of the game window from the edge the bar is docked to,
+    /// or, undocked, a fraction of the main monitor from the top-left corner (as QoL Bar places it). The bar size is unknown
+    /// here, so a docked position is approximate.
     /// </summary>
-    private static BarPoint Position(JsonElement source, Vector2 screen) {
+    private static BarPoint Position(JsonElement source, Vector2 screen, Vector2 monitor) {
         var p = Point(source, "p", new BarPoint(0, 0));
         var align = Int(source, "a", 1) switch { 0 => 0f, 2 => 1f, _ => 0.5f };
-        var offset = new Vector2(p.X * screen.X, p.Y * screen.Y);
-        var position = Int(source, "d", DockBottom) switch {
+        var dock = Int(source, "d", DockBottom);
+        var offset = p.ToVector2() * (dock == DockUndocked ? monitor : screen);
+        var position = dock switch {
             DockTop => new Vector2(screen.X * align, 0) + offset,
             DockRight => new Vector2(screen.X, screen.Y * align) + offset,
             DockLeft => new Vector2(0, screen.Y * align) + offset,

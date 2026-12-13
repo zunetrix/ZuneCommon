@@ -96,7 +96,7 @@ public sealed class QoLBarImportDialog {
         using (ImRaii.Disabled(_exportText.Trim().Length == 0)) {
             if (ImUi.ButtonStyled("Import##qolImportExport", ImUiTone.Primary)) {
                 try {
-                    var result = QoLBarImporter.FromExportString(_exportText, ImGui.GetMainViewport().Size);
+                    var result = QoLBarImporter.FromExportString(_exportText, ImGui.GetMainViewport().Size, MainMonitorSize());
                     Finish(result, add);
                     _exportText = string.Empty;
                 } catch (FormatException e) {
@@ -147,7 +147,7 @@ public sealed class QoLBarImportDialog {
 
         using (ImRaii.Disabled(_picked.Count == 0)) {
             if (ImUi.ButtonStyled($"Import {_picked.Count} bar(s)##qolImportFile", ImUiTone.Primary)) {
-                var result = QoLBarImporter.FromConfig(_fileBars.Where(b => _picked.Contains(b.Index)), ImGui.GetMainViewport().Size);
+                var result = QoLBarImporter.FromConfig(_fileBars.Where(b => _picked.Contains(b.Index)), ImGui.GetMainViewport().Size, MainMonitorSize());
                 Finish(result, add);
             }
         }
@@ -197,4 +197,10 @@ public sealed class QoLBarImportDialog {
 
     private static int Count(List<BarItem> items) =>
         items.Sum(i => 1 + (i.Submenu != null ? Count(i.Submenu.Items) : 0));
+
+    /// <summary>Size of the main monitor, as QoL Bar reads it for an undocked bar; null when ImGui lists no monitor.</summary>
+    private static Vector2? MainMonitorSize() {
+        var monitors = ImGui.GetPlatformIO().Monitors;
+        return monitors.Size > 0 ? monitors[0].MainSize : null;
+    }
 }

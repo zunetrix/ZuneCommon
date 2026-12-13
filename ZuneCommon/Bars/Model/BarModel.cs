@@ -37,7 +37,7 @@ public sealed class BarConfig
     [JsonPropertyName("clickThrough")]
     public bool ClickThrough { get; set; }
 
-    /// <summary>Side of its button where a submenu of this bar opens.</summary>
+    /// <summary>Side where the submenus of this bar open, unless a submenu sets its own <see cref="BarSubmenu.Direction"/>.</summary>
     [JsonPropertyName("submenuDirection")]
     public BarSubmenuDirection SubmenuDirection { get; set; } = BarSubmenuDirection.Auto;
 
@@ -123,6 +123,18 @@ public sealed class BarSubmenu
     /// <summary>The same layout type as a bar.</summary>
     [JsonPropertyName("layout")]
     public BarLayout Layout { get; set; } = new() { Columns = 1 };
+
+    /// <summary>Side where this submenu opens; null = inherit: the parent submenu's side, or the bar's <see cref="BarConfig.SubmenuDirection"/>.</summary>
+    [JsonPropertyName("direction")]
+    public BarSubmenuDirection? Direction { get; set; }
+
+    /// <summary>Opens when the mouse is over its button, without a click.</summary>
+    [JsonPropertyName("openOnHover")]
+    public bool OpenOnHover { get; set; }
+
+    /// <summary>Closes shortly after the mouse leaves both its button and the submenu (and the submenus open inside it).</summary>
+    [JsonPropertyName("closeOnLeave")]
+    public bool CloseOnLeave { get; set; }
 
     /// <summary>Clicking a button inside does not close the submenu.</summary>
     [JsonPropertyName("stayOpen")]

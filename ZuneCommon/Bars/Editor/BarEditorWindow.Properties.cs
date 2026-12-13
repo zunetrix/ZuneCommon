@@ -14,6 +14,10 @@ namespace ZuneCommon.Bars;
 public sealed partial class BarEditorWindow {
     private const float LabelWidth = 120f;
 
+    // index 0 = inherit, then BarSubmenuDirection in order
+    private static readonly string[] SubmenuDirectionLabels =
+        ["Inherit (parent submenu / bar)", "Auto (away from the screen edge)", "Above", "Below", "Left", "Right", "At the mouse"];
+
     private void DrawRightPane(BarConfig bar) {
         using var pane = ImRaii.Child("##barProperties", Vector2.Zero, false);
         if (!pane)
@@ -99,8 +103,9 @@ public sealed partial class BarEditorWindow {
                 bar.SubmenuDirection = submenuDirection;
                 Changed();
             }
-            ImUi.HelpMarker("Side of the bar where a submenu opens, centered on its button. Auto: above when the bar is in the "
-                + "lower half of the screen, below otherwise. A submenu inside a submenu opens on the same side, past its parent.");
+            ImUi.HelpMarker("Side of the bar where its submenus open, centered on their button. Auto: above when the bar is in the "
+                + "lower half of the screen, below otherwise. A submenu inside a submenu opens on the same side, past its parent.\n"
+                + "Each submenu can choose its own side (select it, Submenu section).");
         }
 
         if (ImUi.Section("Position##barPosition")) {
@@ -168,6 +173,23 @@ public sealed partial class BarEditorWindow {
             var stayOpen = submenu.StayOpen;
             if (Field("Stay open") && ImGui.Checkbox("##stayOpen", ref stayOpen)) { submenu.StayOpen = stayOpen; Changed(); }
             ImUi.HelpMarker("Clicking a button inside does not close the submenu.");
+
+            Row("Hover");
+            var openOnHover = submenu.OpenOnHover;
+            if (ImGui.Checkbox("Open on hover##openOnHover", ref openOnHover)) { submenu.OpenOnHover = openOnHover; Changed(); }
+            ImUi.ToolTip("Opens when the mouse is over its button, without a click.");
+            ImGui.SameLine();
+            var closeOnLeave = submenu.CloseOnLeave;
+            if (ImGui.Checkbox("Close when the mouse leaves##closeOnLeave", ref closeOnLeave)) { submenu.CloseOnLeave = closeOnLeave; Changed(); }
+            ImUi.ToolTip("Closes shortly after the mouse leaves its button and the submenu (a submenu open inside it counts as inside).");
+
+            var directionIndex = submenu.Direction is { } own ? (int)own + 1 : 0;
+            if (Field("Opens") && ImGui.Combo("##submenuOwnDirection", ref directionIndex, SubmenuDirectionLabels, SubmenuDirectionLabels.Length)) {
+                submenu.Direction = directionIndex == 0 ? null : (BarSubmenuDirection)(directionIndex - 1);
+                Changed();
+            }
+            ImUi.HelpMarker("Side where this submenu opens. Inherit: the side of the submenu it is in, or the bar's \"Submenus open\" "
+                + "(select the bar to change that). The submenus inside this one follow its side unless they set their own.");
             ImUi.TextMuted($"{submenu.Items.Count} item(s). Add with the tree toolbar while the submenu is selected, or drop items on it.");
             DrawLayout(submenu.Layout, new BarSubmenu().Layout);
         }

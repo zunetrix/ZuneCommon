@@ -16,7 +16,7 @@ public sealed record QoLBarFileBar(int Index, string Name, int Items, bool Hidde
 public sealed class QoLBarImportResult {
     public List<BarConfig> Bars { get; } = [];
 
-    /// <summary>One line per thing that was dropped or changed: "12 categories opened on hover: they open on click".</summary>
+    /// <summary>One line per thing that was dropped or changed: "5 buttons use //m, which does not run here".</summary>
     public List<string> Notes { get; } = [];
 }
 
@@ -184,9 +184,10 @@ public static class QoLBarImporter {
                         NoBackground = Bool(source, "cNB", false),
                     },
                     StayOpen = Bool(source, "cSO", false),
+                    OpenOnHover = Bool(source, "cH", false),
+                    CloseOnLeave = Bool(source, "cHC", false),
                     Items = ConvertList(source, notes),
                 };
-                if (Bool(source, "cH", false)) notes.HoverCategories++;
                 if (mode != 0) notes.CategoryModes++;
                 if (Str(source, "c", string.Empty).Trim().Length > 0) notes.CategoryCommands++;
                 break;
@@ -301,7 +302,7 @@ public static class QoLBarImporter {
     internal sealed class Notes {
         public int HiddenBars, Conditions, Hotkeys, DockedBars, SlidingBars;
         public int IconOptions, IconRotations, ColorAnimations, Cooldowns;
-        public int HoverCategories, CategoryModes, CategoryCommands, GameMacros;
+        public int CategoryModes, CategoryCommands, GameMacros;
 
         public IEnumerable<string> Lines() {
             if (HiddenBars > 0) yield return $"{HiddenBars} bar(s) were hidden in QoL Bar: imported turned off.";
@@ -309,7 +310,6 @@ public static class QoLBarImporter {
             if (Hotkeys > 0) yield return $"{Hotkeys} hotkey(s) dropped.";
             if (DockedBars > 0) yield return $"{DockedBars} bar(s) were docked to a screen edge: placed near it, drag them where you want.";
             if (SlidingBars > 0) yield return $"{SlidingBars} bar(s) slid in on hover: they are always shown here.";
-            if (HoverCategories > 0) yield return $"{HoverCategories} categor(ies) opened on hover: they open on click.";
             if (CategoryModes > 0) yield return $"{CategoryModes} categor(ies) ran one of their buttons (incremental / random): they open as a submenu.";
             if (CategoryCommands > 0) yield return $"{CategoryCommands} categor(ies) had a command of their own: dropped.";
             if (GameMacros > 0) yield return $"{GameMacros} button(s) use //m (QoL Bar's game macro syntax), which does not run here: edit them.";

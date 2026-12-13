@@ -21,9 +21,6 @@ public sealed partial class BarEditorWindow {
         if (!pane)
             return;
 
-        DrawTreeToolbar(bar);
-        ImGui.Separator();
-
         using var list = ImRaii.Child("##barTreeList", Vector2.Zero, false);
         if (!list)
             return;
@@ -36,7 +33,11 @@ public sealed partial class BarEditorWindow {
         ImUi.TextMuted("Drag to reorder. Drop on the middle of a button or submenu to put it inside. Right-click for cut, copy, paste and move.");
     }
 
-    private void DrawTreeToolbar(BarConfig bar) {
+    /// <summary>
+    /// Full-width row above the tree and the properties: history, add, edit. Its groups wrap to the next line in a narrow
+    /// window instead of being cut, and it ends with what the buttons act on.
+    /// </summary>
+    private void DrawToolbar(BarConfig bar) {
         var item = SelectedItem(bar);
 
         using (ImRaii.Disabled(!CanUndo)) {
@@ -48,7 +49,7 @@ public sealed partial class BarEditorWindow {
             if (ImUi.IconButton(FontAwesomeIcon.Redo, "redo", $"Redo (Ctrl+Y), {_redo.Count} step(s)"))
                 _pendingHistory = 1;
         }
-        ImGui.SameLine();
+        ToolbarGroup(3);
         ImGui.TextDisabled("|");
         ImGui.SameLine();
 
@@ -61,7 +62,7 @@ public sealed partial class BarEditorWindow {
         if (ImUi.IconButton(FontAwesomeIcon.ArrowsAltH, "addSpacer", AddTooltip("spacer", item)))
             _deferred = () => AddItem(bar, BarItemKind.Spacer);
 
-        ImGui.SameLine();
+        ToolbarGroup(7);
         ImGui.TextDisabled("|");
 
         using (ImRaii.Disabled(item == null)) {
@@ -90,9 +91,28 @@ public sealed partial class BarEditorWindow {
                 _deferred = () => Delete(item);
         }
 
+        // what the buttons act on
+        var target = item == null ? $"Bar: {BarName(bar)}" : $"Selected: {TreeLabel(item)}";
+        var targetWidth = ImGui.CalcTextSize(target).X;
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < targetWidth + ImGui.GetStyle().ItemSpacing.X * 2)
+            ImGui.NewLine();
+        else
+            ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 3);
+        ImGui.AlignTextToFramePadding();
+        ImUi.TextMuted(target);
+
         using var popup = ImRaii.Popup("##moveTo");
         if (popup.Success && item != null)
             DrawMoveToMenu(bar, item);
+    }
+
+    /// <summary>Continues the line, or starts a new one when the next <paramref name="buttons"/> icon buttons would not fit.</summary>
+    private static void ToolbarGroup(int buttons) {
+        var width = buttons * (ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X);
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < width)
+            ImGui.NewLine();
     }
 
     private static string AddTooltip(string what, BarItem? selected) => selected switch {

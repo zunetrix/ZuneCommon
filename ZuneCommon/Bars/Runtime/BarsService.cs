@@ -30,6 +30,12 @@ public sealed class BarsService {
     private const string PreviewPayload = "ZUNE_BAR_PREVIEW_ITEM";
     // size of each submenu last frame, to keep it on the screen
     private readonly Dictionary<Guid, Vector2> _submenuSizes = [];
+    // CloseOnLeave: when the mouse left each open submenu
+    private readonly Dictionary<Guid, long> _submenuLeftAt = [];
+    // set by an open submenu holding the mouse (itself, its button or a submenu inside it), read by its parent
+    private bool _pointerInSubmenu;
+    // time the mouse may spend outside before a CloseOnLeave submenu closes: enough to cross the gap from the button
+    private const int CloseOnLeaveDelayMs = 350;
 
     public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null) {
         _store = store;
@@ -175,6 +181,9 @@ public sealed class BarsService {
         var hasIcon = item.Icon is { IconId: > 0 };
 
         bool clicked;
+        // the button: read right after drawing it, before the tooltip window
+        Vector2 buttonMin = default, buttonMax = default;
+        var hovered = false;
         if (item.Kind == BarItemKind.Spacer) {
             var size = hasIcon || layout.ButtonWidth <= 0
                 ? new Vector2(iconSize.X / 2, ImGui.GetFrameHeight())
@@ -188,6 +197,10 @@ public sealed class BarsService {
             ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(ImGuiCol.Border));
         } else {
             clicked = hasIcon ? IconButton(item, item.Icon!, iconSize) : TextButton(item, layout, scale);
+            buttonMin = ImGui.GetItemRectMin();
+            buttonMax = ImGui.GetItemRectMax();
+            // an open submenu blocks hovering the rest of the bar: hover still has to reach another submenu button
+            hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByPopup);
             if (ImGui.IsItemHovered() && _previewDragged == null)
                 DrawTooltip(item, hasIcon);
         }
@@ -209,7 +222,7 @@ public sealed class BarsService {
             ItemContextRequested?.Invoke(bar, item);
 
         if (item.Kind == BarItemKind.Submenu) {
-            DrawSubmenu(bar, item, clicked, parentSide);
+            DrawSubmenu(bar, item, clicked, hovered, buttonMin, buttonMax, parentSide);
             return;
         }
 
@@ -220,28 +233,30 @@ public sealed class BarsService {
         }
     }
 
-    private void DrawSubmenu(BarConfig bar, BarItem item, bool clicked, BarSubmenuDirection? parentSide) {
+    private void DrawSubmenu(BarConfig bar, BarItem item, bool clicked, bool hovered, Vector2 buttonMin, Vector2 buttonMax,
+        BarSubmenuDirection? parentSide) {
         const string popupId = "##submenu";
-        // the button just drawn, and the window holding it (the bar or the parent submenu)
-        var buttonMin = ImGui.GetItemRectMin();
-        var buttonMax = ImGui.GetItemRectMax();
+        // the window holding the button: the bar or the parent submenu
         var windowMin = ImGui.GetWindowPos();
         var windowMax = windowMin + ImGui.GetWindowSize();
-        if (clicked)
-            ImGui.OpenPopup(popupId);
 
         var submenu = item.Submenu;
+        if (clicked || (submenu is { OpenOnHover: true } && hovered && !ImGui.IsPopupOpen(popupId)))
+            ImGui.OpenPopup(popupId);
         if (submenu == null)
             return;
 
+        // its own side, else the side its parent opened on, else the bar's
+        var requested = submenu.Direction ?? parentSide ?? bar.SubmenuDirection;
+
         // placed every frame, so it follows a bar being dragged; AtMouse leaves ImGui's own placement
         BarSubmenuDirection? side = null;
-        if (bar.SubmenuDirection != BarSubmenuDirection.AtMouse && ImGui.IsPopupOpen(popupId)) {
+        if (requested != BarSubmenuDirection.AtMouse && ImGui.IsPopupOpen(popupId)) {
             var viewport = ImGui.GetMainViewport();
             var screenMin = viewport.Pos;
             var screenMax = viewport.Pos + viewport.Size;
             Vector2? size = _submenuSizes.TryGetValue(item.Id, out var known) ? known : null;
-            side = BarSubmenuPlacement.Resolve(parentSide ?? bar.SubmenuDirection, buttonMin, buttonMax, windowMin, windowMax, screenMin, screenMax, size);
+            side = BarSubmenuPlacement.Resolve(requested, buttonMin, buttonMax, windowMin, windowMax, screenMin, screenMax, size);
             var (position, pivot) = BarSubmenuPlacement.Place(side.Value, buttonMin, buttonMax, windowMin, windowMax, screenMin, screenMax, size);
             ImGui.SetNextWindowPos(position, ImGuiCond.Always, pivot);
         }
@@ -253,9 +268,35 @@ public sealed class BarsService {
         if (!popup)
             return;
 
+        var popupMin = ImGui.GetWindowPos();
+        var popupMax = popupMin + ImGui.GetWindowSize();
         _submenuSizes[item.Id] = ImGui.GetWindowSize();
         ImGui.SetWindowFontScale(submenu.Layout.FontScale * submenu.Layout.Scale);
+
+        var outer = _pointerInSubmenu;
+        _pointerInSubmenu = false;
         DrawItems(bar, submenu.Items, submenu.Layout, scale, submenu.StayOpen, side);
+        var inside = _pointerInSubmenu
+            || ImGui.IsMouseHoveringRect(popupMin, popupMax, false)
+            || ImGui.IsMouseHoveringRect(buttonMin, buttonMax, false);
+        _pointerInSubmenu = outer || inside;
+
+        if (submenu.CloseOnLeave)
+            CloseWhenLeft(item.Id, inside);
+    }
+
+    private void CloseWhenLeft(Guid id, bool inside) {
+        if (inside) {
+            _submenuLeftAt.Remove(id);
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (!_submenuLeftAt.TryGetValue(id, out var leftAt)) {
+            _submenuLeftAt[id] = now;
+        } else if (now - leftAt >= CloseOnLeaveDelayMs) {
+            _submenuLeftAt.Remove(id);
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     private void PreviewDragAndDrop(BarItem item, Action<Guid, BarItem, BarDropPlace> drop) {

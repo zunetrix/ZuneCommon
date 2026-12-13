@@ -110,6 +110,8 @@ public sealed partial class BarEditorWindow : ThemedWindow {
         if (bar == null) {
             ImUi.TextMuted("No bars yet. Create one with +.");
         } else {
+            DrawToolbar(bar);
+            ImGui.Separator();
             DrawTreePane(bar);
             ImGui.SameLine();
             DrawSplitter();

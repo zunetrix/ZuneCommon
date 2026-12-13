@@ -23,8 +23,8 @@ public sealed class BarsService {
     private readonly Dictionary<Guid, int> _cycleIndex = [];
     // position last pushed to ImGui per bar: pushed again only when the stored one changes (edit, config sync)
     private readonly Dictionary<Guid, Vector2> _appliedPositions = [];
-    // bars being dragged by the mouse on this client: only their new position is saved
-    private readonly HashSet<Guid> _draggedBars = [];
+    // where each bar was when the mouse was pressed on it, on this client: moved from there = dragged, and saved
+    private readonly Dictionary<Guid, Vector2> _pressPositions = [];
     // set while DrawPreview runs: clicks select instead of running, hidden items are drawn faded
     private (Guid? Selected, Action<BarItem> Click, Action<Guid, BarItem, BarDropPlace>? Drop)? _preview;
     // item dragged in a preview (the payload carries no data)
@@ -150,14 +150,14 @@ public sealed class BarsService {
             using (ImRaii.PushId(bar.Id.ToString()))
                 DrawItems(bar, bar.Items, layout, scale, stayOpen: true, parentSide: null);
 
-            // dragged to a new place on this client: save once the mouse is released. A position that differs for any
+            // dragged on this client: pressed on the bar, then released somewhere else. A position that differs for any
             // other reason (ImGui keeping the bar inside a smaller game window) is not saved: with synced bars it would
             // overwrite the position another client just set.
             var position = ImGui.GetWindowPos();
-            if (ImGui.IsMouseDown(ImGuiMouseButton.Left)) {
-                if (!bar.Locked && position != stored && ImGui.IsWindowFocused())
-                    _draggedBars.Add(bar.Id);
-            } else if (_draggedBars.Remove(bar.Id) && !bar.Locked && position != stored) {
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
+                _pressPositions[bar.Id] = position;
+            else if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && _pressPositions.Remove(bar.Id, out var pressedAt)
+                     && !bar.Locked && position != pressedAt && position != stored) {
                 bar.Placement.Position = BarPoint.From(position);
                 _appliedPositions[bar.Id] = position;
                 _store.Save();

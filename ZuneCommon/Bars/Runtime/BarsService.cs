@@ -28,8 +28,10 @@ public sealed class BarsService {
     // item dragged in a preview (the payload carries no data)
     private Guid? _previewDragged;
     private const string PreviewPayload = "ZUNE_BAR_PREVIEW_ITEM";
-    // size of each submenu last frame, to keep it on the screen
+    // size of each open submenu, measured once it has its real size: keeps it on the screen
     private readonly Dictionary<Guid, Vector2> _submenuSizes = [];
+    // frames each submenu has been open: its first frame is hidden and has no real size yet
+    private readonly Dictionary<Guid, int> _submenuOpenFrames = [];
     // CloseOnLeave: when the mouse left each open submenu
     private readonly Dictionary<Guid, long> _submenuLeftAt = [];
     // set by an open submenu holding the mouse (itself, its button or a submenu inside it), read by its parent
@@ -249,6 +251,12 @@ public sealed class BarsService {
         // its own side, else the side its parent opened on, else the bar's
         var requested = submenu.Direction ?? parentSide ?? bar.SubmenuDirection;
 
+        // a closed submenu forgets its size: the next opening may have other items or another scale
+        if (!ImGui.IsPopupOpen(popupId)) {
+            _submenuSizes.Remove(item.Id);
+            _submenuOpenFrames.Remove(item.Id);
+        }
+
         // placed every frame, so it follows a bar being dragged; AtMouse leaves ImGui's own placement
         BarSubmenuDirection? side = null;
         if (requested != BarSubmenuDirection.AtMouse && ImGui.IsPopupOpen(popupId)) {
@@ -270,7 +278,10 @@ public sealed class BarsService {
 
         var popupMin = ImGui.GetWindowPos();
         var popupMax = popupMin + ImGui.GetWindowSize();
-        _submenuSizes[item.Id] = ImGui.GetWindowSize();
+        // the size is real from the second frame on (the first one is hidden while ImGui measures it)
+        var openFrames = _submenuOpenFrames[item.Id] = _submenuOpenFrames.GetValueOrDefault(item.Id) + 1;
+        if (openFrames >= 2)
+            _submenuSizes[item.Id] = ImGui.GetWindowSize();
         ImGui.SetWindowFontScale(submenu.Layout.FontScale * submenu.Layout.Scale);
 
         var outer = _pointerInSubmenu;

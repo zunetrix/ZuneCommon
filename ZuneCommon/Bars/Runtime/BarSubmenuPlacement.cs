@@ -30,9 +30,9 @@ public static class BarSubmenuPlacement {
     }
 
     /// <summary>
-    /// Window position and pivot for ImGui.SetNextWindowPos, for a resolved side (not Auto or AtMouse).
-    /// With <paramref name="size"/> (the submenu's size from the last frame) the result is the top-left corner
-    /// (pivot 0), moved inside the screen; without it, the anchor point and its pivot.
+    /// Window position and pivot for ImGui.SetNextWindowPos, for a resolved side (not Auto or AtMouse). The pivot is always
+    /// the side's one, so ImGui places the window with its real size even on the frame it appears (no jump). With
+    /// <paramref name="size"/> (the submenu's measured size) the anchor is moved so the window stays on the screen.
     /// </summary>
     public static (Vector2 Position, Vector2 Pivot) Place(BarSubmenuDirection side, Vector2 buttonMin, Vector2 buttonMax,
         Vector2 windowMin, Vector2 windowMax, Vector2 screenMin, Vector2 screenMax, Vector2? size) {
@@ -48,7 +48,7 @@ public static class BarSubmenuPlacement {
             return (anchor, pivot);
 
         var topLeft = anchor - pivot * s;
-        topLeft = Vector2.Clamp(topLeft, screenMin, Vector2.Max(screenMin, screenMax - s));
-        return (topLeft, Vector2.Zero);
+        var kept = Vector2.Clamp(topLeft, screenMin, Vector2.Max(screenMin, screenMax - s));
+        return (anchor + (kept - topLeft), pivot);
     }
 }

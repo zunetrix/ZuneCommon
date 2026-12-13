@@ -55,6 +55,11 @@ public sealed class TitleEffect : ParticleEffectBase {
         foreach (var w in widths)
             total += w;
 
+        // Shrink to fit a narrow area (a sidebar), keeping a margin.
+        var fit = Math.Min(1f, Size.X * 0.92f / Math.Max(1f, total));
+        size *= fit;
+        total *= fit;
+
         var center = origin + new Vector2(Size.X * 0.5f, Size.Y * Y);
         var x = center.X - total * 0.5f;
         var top = center.Y - size * 0.5f;
@@ -79,7 +84,7 @@ public sealed class TitleEffect : ParticleEffectBase {
             var c = Fx.WithAlpha(color, alpha);
             dl.AddText(font, size, pos + new Vector2(1.5f, 2f) * Scale, Fx.WithAlpha(0u, 0.55f * alpha), _letters[i], 0f);
             dl.AddText(font, size, pos, c, _letters[i], 0f);
-            x += widths[i];
+            x += widths[i] * fit;
         }
 
         if (Style == TitleStyle.Prank) {

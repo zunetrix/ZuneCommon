@@ -17,6 +17,7 @@ namespace ZuneCommon.Bars;
 public sealed class BarListView {
     private readonly BarEditorWindow _editor;
     private readonly DragOrder<Guid> _order = new();
+    private readonly QoLBarImportDialog _qolImport = new();
 
     public BarListView(BarEditorWindow editor) {
         _editor = editor;
@@ -40,9 +41,16 @@ public sealed class BarListView {
                     }
                 };
         }
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.FileImport, "importQoL", "Import from QoL Bar: an export string, or the bars of the installed QoL Bar"))
+            _qolImport.Open();
+        _qolImport.Draw(imported => {
+            foreach (var bar in imported) bars.Add(bar);
+            Bars.Store.Save();
+        });
 
         if (bars.Count == 0) {
-            ImUi.TextMuted("No bars yet. Create one with +, or paste a copied bar.");
+            ImUi.TextMuted("No bars yet. Create one with +, paste a copied bar, or import from QoL Bar.");
             return;
         }
 

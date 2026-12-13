@@ -128,27 +128,32 @@ public static class SeasonalAnimationSettingsUi {
     private static void DrawPeriod(AnimationTheme theme, SeasonalThemeSettings? entry, DateOnly today, Action save, SeasonalAnimationSettings settings) {
         if (entry is not { CustomPeriod: true }) {
             var period = settings.PeriodOf(theme);
-            var (start, end) = period.ForYear(today.Year);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(theme.Period is EasterPeriod
-                ? $"{period} ({start:dd'/'MM} - {end:dd'/'MM})"
-                : period.ToString() ?? string.Empty);
+            if (period is EasterPeriod) {
+                // Easter moves every year: show this year's dates, and the rule in the tooltip.
+                var (start, end) = period.ForYear(today.Year);
+                ImGui.TextUnformatted($"{start:dd'/'MM} - {end:dd'/'MM} (Easter {EasterPeriod.EasterSunday(today.Year):dd'/'MM})");
+                ImUi.ToolTip($"Easter Sunday moves every year. This theme runs from {period}.");
+            } else {
+                ImGui.TextUnformatted(period.ToString() ?? string.Empty);
+            }
             return;
         }
 
         var w = 34f * ImGuiHelpers.GlobalScale;
         var changed = false;
         if (theme.Period is EasterPeriod) {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Easter -");
-            ImGui.SameLine();
+            // "[3] days before to [1] after Easter (05/04)", then this year's dates.
             changed |= DayField("##Before", entry.DaysBefore, w, 0, 60, v => entry.DaysBefore = v);
             ImGui.SameLine();
-            ImGui.TextUnformatted("/ +");
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted("days before to");
             ImGui.SameLine();
             changed |= DayField("##After", entry.DaysAfter, w, 0, 60, v => entry.DaysAfter = v);
             ImGui.SameLine();
-            ImGui.TextUnformatted("days");
+            var (start, end) = entry.ToPeriod(theme.Period).ForYear(today.Year);
+            ImGui.TextUnformatted($"after Easter ({EasterPeriod.EasterSunday(today.Year):dd'/'MM})");
+            ImUi.ToolTip($"This year: {start:dd'/'MM} - {end:dd'/'MM}");
         } else {
             changed |= DayField("##StartDay", entry.StartDay, w, 1, 31, v => entry.StartDay = v);
             ImGui.SameLine(0, 2);

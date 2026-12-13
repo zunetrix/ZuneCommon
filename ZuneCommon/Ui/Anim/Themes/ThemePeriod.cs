@@ -68,5 +68,7 @@ public sealed record EasterPeriod(int DaysBefore, int DaysAfter) : ThemePeriod {
         return new DateOnly(year, month, day);
     }
 
-    public override string ToString() => $"Easter -{DaysBefore} / +{DaysAfter} days";
+    public override string ToString() => $"{Days(DaysBefore)} before to {Days(DaysAfter)} after Easter Sunday";
+
+    private static string Days(int n) => n == 1 ? "1 day" : $"{n} days";
 }

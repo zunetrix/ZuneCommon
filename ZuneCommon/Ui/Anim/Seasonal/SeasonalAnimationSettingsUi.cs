@@ -10,7 +10,7 @@ namespace ZuneCommon.Ui.Anim;
 
 /// <summary>Settings card for seasonal animations: on/off, intensity, area, focus pause and the theme list.</summary>
 public static class SeasonalAnimationSettingsUi {
-    /// <param name="save">Called after every change (it can be called every frame while a slider is dragged).</param>
+    /// <param name="save">Called after a change: a checkbox or combo at once, a slider or day field when released.</param>
     /// <param name="animator">For the Preview buttons; null hides them.</param>
     public static void Draw(SeasonalAnimationSettings settings, Action save, SeasonalAnimator? animator = null) {
         using var card = ImUi.Card("Seasonal Animations", FontAwesomeIcon.Snowflake);
@@ -25,10 +25,11 @@ public static class SeasonalAnimationSettingsUi {
         using (ImRaii.Disabled(!settings.Enabled)) {
             var intensity = settings.Intensity;
             ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
-            if (ImGui.SliderFloat("Intensity##SeasonalIntensity", ref intensity, 0.1f, ParticleEffectBase.MaxIntensity, "%.1f")) {
+            // Applied live while dragging, saved (and synced) on release.
+            if (ImGui.SliderFloat("Intensity##SeasonalIntensity", ref intensity, 0.1f, ParticleEffectBase.MaxIntensity, "%.1f"))
                 settings.Intensity = intensity;
+            if (ImGui.IsItemDeactivatedAfterEdit())
                 save();
-            }
             ImUi.ToolTip("How many particles: lower is subtler and lighter on every client.");
 
             ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
@@ -174,11 +175,11 @@ public static class SeasonalAnimationSettingsUi {
             save();
     }
 
+    /// <summary>Applies the value live; true when the edit ends (save then).</summary>
     private static bool DayField(string id, int value, float width, int min, int max, Action<int> set) {
         ImGui.SetNextItemWidth(width);
-        if (!ImGui.DragInt(id, ref value, 0.1f, min, max, "%d", ImGuiSliderFlags.AlwaysClamp))
-            return false;
-        set(value);
-        return true;
+        if (ImGui.DragInt(id, ref value, 0.1f, min, max, "%d", ImGuiSliderFlags.AlwaysClamp))
+            set(value);
+        return ImGui.IsItemDeactivatedAfterEdit();
     }
 }

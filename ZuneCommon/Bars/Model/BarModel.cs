@@ -102,6 +102,10 @@ public sealed class BarItem
     [JsonPropertyName("color")]
     public uint Color { get; set; } = 0xFFFFFFFF;
 
+    /// <summary>Background of this button (ABGR); null = its bar's or submenu's <see cref="BarLayout.ButtonColor"/>.</summary>
+    [JsonPropertyName("buttonColor")]
+    public uint? ButtonColor { get; set; }
+
     /// <summary>One or more lines, run by the host's <see cref="IBarCommandRunner"/>. Lines starting with // are comments.</summary>
     [JsonPropertyName("command")]
     public string Command { get; set; } = string.Empty;
@@ -207,6 +211,18 @@ public sealed class BarLayout
 
     [JsonPropertyName("noBackground")]
     public bool NoBackground { get; set; }
+
+    /// <summary>Color behind the items (ABGR, as ImGui; its alpha makes it see-through); null = the theme's.</summary>
+    [JsonPropertyName("backgroundColor")]
+    public uint? BackgroundColor { get; set; }
+
+    /// <summary>Background of the buttons (ABGR); null = the theme's. A button can set its own <see cref="BarItem.ButtonColor"/>.</summary>
+    [JsonPropertyName("buttonColor")]
+    public uint? ButtonColor { get; set; }
+
+    /// <summary>Opacity of everything drawn (background, buttons, icons, text): 1 = opaque.</summary>
+    [JsonPropertyName("opacity")]
+    public float Opacity { get; set; } = 1;
 }
 
 public sealed class BarIcon

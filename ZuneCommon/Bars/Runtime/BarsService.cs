@@ -43,6 +43,9 @@ public sealed class BarsService {
     private bool _closeSubmenus;
     // time the mouse may spend outside before a CloseOnLeave submenu closes: enough to cross the gap from the button
     private const int CloseOnLeaveDelayMs = 350;
+    // theme colors read before a bar (or a preview) pushes its own: an unset color of a submenu or a button goes back to
+    // these, not to the color its parent pushed
+    private (Vector4 PopupBg, Vector4 Button, Vector4 ButtonHovered, Vector4 ButtonActive) _theme;
 
     public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null) {
         _store = store;
@@ -119,14 +122,24 @@ public sealed class BarsService {
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
             _previewDragged = null;
         _preview = (selectedId, click, drop);
+        ReadTheme();
         try {
-            using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale);
+            using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale)
+                .Push(ImGuiStyleVar.Alpha, Opacity(layout));
             ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
             DrawItems(null, items, layout, scale, stayOpen: true, parentSide: null);
         } finally {
             ImGui.SetWindowFontScale(1f);
             _preview = null;
         }
+    }
+
+    /// <summary>Opacity of a layout, kept visible (a bar at 0 could not be found to edit it).</summary>
+    public static float Opacity(BarLayout layout) => Math.Clamp(layout.Opacity, 0.05f, 1f);
+
+    private void ReadTheme() {
+        var colors = ImGui.GetStyle().Colors;
+        _theme = (colors[(int)ImGuiCol.PopupBg], colors[(int)ImGuiCol.Button], colors[(int)ImGuiCol.ButtonHovered], colors[(int)ImGuiCol.ButtonActive]);
     }
 
     /// <summary>Top-left corner of a bar in this game window, in screen pixels.</summary>
@@ -158,8 +171,11 @@ public sealed class BarsService {
         if (layout.NoBackground) flags |= ImGuiWindowFlags.NoBackground;
         if (bar.ClickThrough) flags |= ImGuiWindowFlags.NoInputs;
 
+        ReadTheme();
         using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, layout.Spacing.ToVector2() * scale)
-            .Push(ImGuiStyleVar.WindowPadding, layout.Spacing.ToVector2() * scale);
+            .Push(ImGuiStyleVar.WindowPadding, layout.Spacing.ToVector2() * scale)
+            .Push(ImGuiStyleVar.Alpha, Opacity(layout));
+        using var background = ImRaii.PushColor(ImGuiCol.WindowBg, layout.BackgroundColor ?? 0, layout.BackgroundColor.HasValue);
 
         if (ImGui.Begin($"##ZuneBar{bar.Id}", flags)) {
             ImGui.SetWindowFontScale(layout.FontScale * layout.Scale);
@@ -198,7 +214,7 @@ public sealed class BarsService {
             drawn++;
 
             using var id = ImRaii.PushId(item.Id.ToString());
-            using var faded = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.35f, !shown);
+            using var faded = ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.35f, !shown);
             DrawItem(bar, item, layout, scale, stayOpen, parentSide);
         }
     }
@@ -225,7 +241,8 @@ public sealed class BarsService {
             clicked = ImGui.InvisibleButton("##spacer", size);
             ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(ImGuiCol.Border));
         } else {
-            clicked = hasIcon ? IconButton(item, item.Icon!, iconSize) : TextButton(item, layout, scale);
+            var buttonColor = item.ButtonColor ?? layout.ButtonColor;
+            clicked = hasIcon ? IconButton(item, item.Icon!, iconSize, buttonColor) : TextButton(item, layout, scale, buttonColor);
             buttonMin = ImGui.GetItemRectMin();
             buttonMax = ImGui.GetItemRectMax();
             // an open submenu blocks hovering the rest of the bar: hover still has to reach another submenu button
@@ -298,9 +315,14 @@ public sealed class BarsService {
         }
 
         var scale = ImGuiHelpers.GlobalScale * submenu.Layout.Scale;
+        // its own look, not its parent's: opacity and background are set again (the parent's are still pushed)
         using var style = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, submenu.Layout.Spacing.ToVector2() * scale)
-            .Push(ImGuiStyleVar.WindowPadding, submenu.Layout.Spacing.ToVector2() * scale);
-        using var popup = ImRaii.Popup(popupId);
+            .Push(ImGuiStyleVar.WindowPadding, submenu.Layout.Spacing.ToVector2() * scale)
+            .Push(ImGuiStyleVar.Alpha, Opacity(submenu.Layout));
+        using var background = ImRaii.PushColor(ImGuiCol.PopupBg,
+            submenu.Layout.BackgroundColor is { } own ? ImGui.ColorConvertU32ToFloat4(own) : _theme.PopupBg);
+        var flags = submenu.Layout.NoBackground ? ImGuiWindowFlags.NoBackground : ImGuiWindowFlags.None;
+        using var popup = ImRaii.Popup(popupId, flags);
         if (!popup)
             return;
 
@@ -388,7 +410,8 @@ public sealed class BarsService {
         return !payload.IsNull && payload.IsDelivery();
     }
 
-    private bool IconButton(BarItem item, BarIcon icon, Vector2 size) {
+    /// <param name="background">Drawn behind the icon; null = none (an icon button has no background by default).</param>
+    private bool IconButton(BarItem item, BarIcon icon, Vector2 size, uint? background) {
         var clicked = ImGui.InvisibleButton("##button", size);
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -397,20 +420,39 @@ public sealed class BarsService {
         var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
         var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
 
+        // colors through GetColorU32: they follow the opacity (style alpha), raw ones would not
         var drawList = ImGui.GetWindowDrawList();
-        drawList.AddImage(wrap.Handle, min, max, center - new Vector2(half), center + new Vector2(half), item.Color);
+        if (background is { } bg)
+            drawList.AddRectFilled(min, max, ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(bg)), ImGui.GetStyle().FrameRounding);
+        drawList.AddImage(wrap.Handle, min, max, center - new Vector2(half), center + new Vector2(half),
+            ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(item.Color)));
 
         if (ImGui.IsItemActive())
-            drawList.AddRectFilled(min, max, 0x40000000);
+            drawList.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.25f)));
         else if (ImGui.IsItemHovered())
-            drawList.AddRectFilled(min, max, 0x30FFFFFF);
+            drawList.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.19f)));
 
         return clicked;
     }
 
-    private static bool TextButton(BarItem item, BarLayout layout, float scale) {
-        using var color = ImRaii.PushColor(ImGuiCol.Text, item.Color);
+    /// <param name="background">Button color; null = the theme's. Hovered is lighter, pressed darker.</param>
+    private bool TextButton(BarItem item, BarLayout layout, float scale, uint? background) {
+        var (normal, hovered, active) = background is { } bg
+            ? ButtonShades(ImGui.ColorConvertU32ToFloat4(bg))
+            : (_theme.Button, _theme.ButtonHovered, _theme.ButtonActive);
+        using var color = ImRaii.PushColor(ImGuiCol.Text, ImGui.ColorConvertU32ToFloat4(item.Color))
+            .Push(ImGuiCol.Button, normal)
+            .Push(ImGuiCol.ButtonHovered, hovered)
+            .Push(ImGuiCol.ButtonActive, active);
         return ImGui.Button($"{item.Label}##button", new Vector2(layout.ButtonWidth * scale, 0));
+    }
+
+    /// <summary>A button color and its hovered (toward white) and pressed (darker) shades, alpha kept.</summary>
+    public static (Vector4 Normal, Vector4 Hovered, Vector4 Active) ButtonShades(Vector4 color) {
+        var rgb = new Vector3(color.X, color.Y, color.Z);
+        var hovered = rgb + (Vector3.One - rgb) * 0.15f;
+        var active = rgb * 0.8f;
+        return (color, new Vector4(hovered, color.W), new Vector4(active, color.W));
     }
 
     private static void DrawTooltip(BarItem item, bool hasIcon) {
@@ -418,6 +460,8 @@ public sealed class BarsService {
         if (title.Length == 0 && item.Tooltip.Length == 0)
             return;
 
+        // readable whatever the bar's opacity
+        using var opaque = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 1f);
         using var tooltip = ImRaii.Tooltip();
         if (title.Length > 0)
             ImGui.TextUnformatted(title);

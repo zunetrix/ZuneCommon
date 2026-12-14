@@ -51,7 +51,10 @@ public sealed partial class BarEditorWindow {
             ImUi.TextMuted($"Submenu: {TreeLabel(level)}");
         }
 
-        using (ImRaii.PushColor(ImGuiCol.ChildBg, ImGui.GetColorU32(ImGuiCol.WindowBg), !layout.NoBackground))
+        // the background as the bar draws it: its color, faded by its opacity, or none
+        var background = layout.BackgroundColor is { } own ? ImGui.ColorConvertU32ToFloat4(own) : ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg];
+        background.W *= BarsService.Opacity(layout);
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, background, !layout.NoBackground))
         using (var frame = ImRaii.Child("##previewFrame", new Vector2(-1, PreviewHeight(layout, items.Count)), true, ImGuiWindowFlags.HorizontalScrollbar)) {
             if (frame) {
                 if (items.Count == 0)
@@ -170,6 +173,16 @@ public sealed partial class BarEditorWindow {
                     Changed();
                 }
                 ImUi.HelpMarker("Text color of a text button, tint of an icon. Right-click the color to reset it to white.");
+
+                if (item.Kind == BarItemKind.Button || item.Kind == BarItemKind.Submenu) {
+                    var buttonColor = item.ButtonColor;
+                    var inherited = BarTree.Find(AllBars, item.Id)?.Parent?.Submenu?.Layout.ButtonColor ?? bar.Layout.ButtonColor;
+                    if (OptionalColor("Background", "itemButtonColor", ref buttonColor, ThemeButtonColor(inherited),
+                            "Background of this button. Reset: the button color of its bar or submenu (Layout, Look).")) {
+                        item.ButtonColor = buttonColor;
+                        Changed();
+                    }
+                }
             }
         }
 
@@ -343,6 +356,56 @@ public sealed partial class BarEditorWindow {
         var noBackground = layout.NoBackground;
         if (Field("No background") && ImGui.Checkbox("##noBackground", ref noBackground)) { layout.NoBackground = noBackground; Changed(); }
         ImUi.HelpMarker("Only the buttons are drawn, without the window behind them.");
+
+        using (ImRaii.Disabled(layout.NoBackground)) {
+            var backgroundColor = layout.BackgroundColor;
+            if (OptionalColor("Background", "backgroundColor", ref backgroundColor, ImGui.GetStyle().Colors[(int)ImGuiCol.WindowBg],
+                    "Color behind the buttons. Lower its alpha (A) to see the game through it. Reset: the theme's.")) {
+                layout.BackgroundColor = backgroundColor;
+                Changed();
+            }
+        }
+
+        var buttonColor = layout.ButtonColor;
+        if (OptionalColor("Buttons", "buttonColor", ref buttonColor, ThemeButtonColor(null),
+                "Background of the buttons (icon buttons get it behind the icon). Hovered is lighter, pressed darker. "
+                + "A button can set its own (select it). Reset: the theme's, and none behind icons.")) {
+            layout.ButtonColor = buttonColor;
+            Changed();
+        }
+
+        var opacity = layout.Opacity;
+        if (ImUi.StepSlider("opacity", ref opacity, 0.05f, 1f, 0.05f, defaults.Opacity, "%.2f", Row("Opacity"),
+                "Transparency of everything: background, buttons, icons and text. 1 = opaque. A submenu has its own.")) {
+            layout.Opacity = opacity;
+            Changed();
+        }
+    }
+
+    private static Vector4 ThemeButtonColor(uint? color) =>
+        color is { } c ? ImGui.ColorConvertU32ToFloat4(c) : ImGui.GetStyle().Colors[(int)ImGuiCol.Button];
+
+    /// <summary>
+    /// A color that may be unset (null: inherited or the theme's). While unset the edit shows <paramref name="fallback"/>;
+    /// the button next to it unsets it.
+    /// </summary>
+    private static bool OptionalColor(string label, string id, ref uint? value, Vector4 fallback, string help) {
+        var changed = false;
+        ImGui.SetNextItemWidth(Row(label) - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemSpacing.X);
+        var color = value is { } set ? ImGui.ColorConvertU32ToFloat4(set) : fallback;
+        if (ImGui.ColorEdit4($"##{id}", ref color, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf)) {
+            value = ImGui.ColorConvertFloat4ToU32(color);
+            changed = true;
+        }
+        ImGui.SameLine();
+        using (ImRaii.Disabled(value == null)) {
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, $"{id}Reset", value == null ? "Not set" : "Reset")) {
+                value = null;
+                changed = true;
+            }
+        }
+        ImUi.HelpMarker(help);
+        return changed;
     }
 
     /// <summary>Label on the left, the next control filling the rest of the line. Always true (reads as a guard).</summary>

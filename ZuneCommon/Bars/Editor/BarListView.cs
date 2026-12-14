@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -49,11 +50,19 @@ public sealed class BarListView {
             Bars.Store.Save();
         });
 
-        if (bars.Count == 0) {
+        // no early return: the deferred new / paste above must still run when the list is empty
+        if (bars.Count == 0)
             ImUi.TextMuted("No bars yet. Create one with +, paste a copied bar, or import from QoL Bar.");
-            return;
-        }
+        else
+            DrawTable(bars, ref deferred);
 
+        if (deferred != null) {
+            deferred();
+            Bars.Store.Save();
+        }
+    }
+
+    private void DrawTable(IList<BarConfig> bars, ref Action? deferred) {
         using (var table = ImRaii.Table("##barList", 7, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingFixedFit)) {
             if (table) {
                 ImGui.TableSetupColumn("##order");
@@ -137,10 +146,5 @@ public sealed class BarListView {
 
         if (_order.End(bars))
             Bars.Store.Save();
-
-        if (deferred != null) {
-            deferred();
-            Bars.Store.Save();
-        }
     }
 }

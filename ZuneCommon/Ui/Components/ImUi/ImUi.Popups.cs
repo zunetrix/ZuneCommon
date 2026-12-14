@@ -1,6 +1,8 @@
 using System;
+using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
 namespace ZuneCommon.Ui;
@@ -49,6 +51,28 @@ public static partial class ImUi {
     public static PopupScope ContextMenu(string id, ImGuiPopupFlags flags = ImGuiPopupFlags.MouseButtonRight, bool border = true) {
         var popupBorder = PushPopupBorder(border);
         return new PopupScope(ImGui.BeginPopupContextItem(id, flags), popupBorder);
+    }
+
+    /// <summary>
+    /// Menu row with an icon column and a short label: a selectable that closes the popup when clicked. Grayed out
+    /// and not clickable when <paramref name="enabled"/> is false (the tooltip still shows).
+    /// </summary>
+    /// <returns>True when clicked.</returns>
+    public static bool IconMenuItem(FontAwesomeIcon icon, string label, bool enabled = true, string? tooltip = null, bool selected = false) {
+        var iconColumn = ImGui.GetFontSize() * 1.5f;
+        var textSize = ImGui.CalcTextSize(label);
+        var pos = ImGui.GetCursorScreenPos();
+
+        var flags = enabled ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled;
+        var clicked = ImGui.Selectable($"##{label}", selected, flags, new Vector2(iconColumn + textSize.X, 0));
+        if (tooltip != null) ToolTip(tooltip);
+
+        var color = ImGui.GetColorU32(enabled ? ImGuiCol.Text : ImGuiCol.TextDisabled);
+        var drawList = ImGui.GetWindowDrawList();
+        var iconSize = CalcIconSize(icon);
+        DrawIcon(drawList, icon, pos + new Vector2((iconColumn - IconGap - iconSize.X) * 0.5f, (textSize.Y - iconSize.Y) * 0.5f), color);
+        drawList.AddText(pos + new Vector2(iconColumn, 0), color, label);
+        return clicked;
     }
 
     private sealed class PopupBorder(IDisposable color, IDisposable style) : IDisposable {

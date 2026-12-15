@@ -119,8 +119,6 @@ public sealed class BarsService {
     public void DrawPreview(BarLayout layout, List<BarItem> items, Guid? selectedId, Action<BarItem> click,
         Action<Guid, BarItem, BarDropPlace>? drop = null) {
         var scale = ImGuiHelpers.GlobalScale * layout.Scale;
-        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
-            _previewDragged = null;
         _preview = (selectedId, click, drop);
         ReadTheme();
         try {
@@ -131,6 +129,10 @@ public sealed class BarsService {
         } finally {
             ImGui.SetWindowFontScale(1f);
             _preview = null;
+            // forgotten after the items are drawn, not before: ImGui delivers the payload on the frame the button is
+            // released, so clearing it first made the target skip the delivery
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                _previewDragged = null;
         }
     }
 

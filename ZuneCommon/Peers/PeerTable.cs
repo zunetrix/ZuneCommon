@@ -81,7 +81,9 @@ public sealed class PeerTable {
         var isNew = !_entries.TryGetValue(instanceId, out var entry);
         if (isNew) _entries[instanceId] = entry = new Entry();
 
-        if (isNew || !entry!.Presence.SameAs(presence) || entry.Status != PeerStatus.Online || entry.PingSentAt != null)
+        // the frame rate is not part of SameAs, but a new value (heartbeat, ping answer) is still shown
+        if (isNew || !entry!.Presence.SameAs(presence) || entry.Status != PeerStatus.Online || entry.PingSentAt != null ||
+            entry.Presence.FrameRate != presence.FrameRate || entry.Presence.WindowInactive != presence.WindowInactive)
             _changed = true;
 
         entry!.Presence = presence;

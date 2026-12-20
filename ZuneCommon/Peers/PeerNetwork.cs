@@ -108,8 +108,12 @@ public sealed class PeerNetwork : IFrameworkTickable, IDisposable {
     public void Ping(string targetInstanceId = "") {
         if (!_active) return;
         var pingId = ++_pingCounter;
-        _table.PingSent(targetInstanceId, DateTime.UtcNow);
-        Send(PeerMessageType.Ping, BuildPresence(), pingId, targetInstanceId);
+        var now = DateTime.UtcNow;
+        var presence = BuildPresence();
+        _table.PingSent(targetInstanceId, now);
+        // the local row refreshes too (its frame rate is only sent with a message)
+        _table.SetLocal(presence, now);
+        Send(PeerMessageType.Ping, presence, pingId, targetInstanceId);
         PublishIfChanged();
     }
 
@@ -217,8 +221,18 @@ public sealed class PeerNetwork : IFrameworkTickable, IDisposable {
         }
     }
 
+    /// <summary>
+    /// The game's frame rate (updated by the game once per second) and whether its window is in the background.
+    /// Call from the framework thread.
+    /// </summary>
+    public static unsafe (float FrameRate, bool WindowInactive) ReadFrameRate() {
+        var framework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance();
+        return framework == null ? (0, false) : (framework->FrameRate, framework->WindowInactive);
+    }
+
     private PeerPresence BuildPresence() {
         var party = _party.Current;
+        var (frameRate, windowInactive) = ReadFrameRate();
         return new PeerPresence {
             InstanceId = _options.LocalInstanceId,
             ContentId = _playerState.ContentId,
@@ -231,6 +245,8 @@ public sealed class PeerNetwork : IFrameworkTickable, IDisposable {
             PartyMemberIds = [.. party.MemberCids],
             PartyLeaderId = party.LeaderContentId,
             DataStamp = _options.DataStamp?.Invoke() ?? 0,
+            FrameRate = frameRate,
+            WindowInactive = windowInactive,
         };
     }
 

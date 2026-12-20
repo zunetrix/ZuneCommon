@@ -28,6 +28,13 @@ public sealed class PeerPresence {
     /// is out of date. 0 = none.
     /// </summary>
     [ProtoMember(11)] public ulong DataStamp { get; set; }
+    /// <summary>
+    /// Frames per second when the presence was built. Not part of <see cref="SameAs"/> (it would send every tick):
+    /// it is as fresh as the last message (change, heartbeat or ping answer). 0 = unknown (older client).
+    /// </summary>
+    [ProtoMember(12)] public float FrameRate { get; set; }
+    /// <summary>The game window was in the background when the presence was built (the game may cap its FPS then).</summary>
+    [ProtoMember(13)] public bool WindowInactive { get; set; }
 
     public bool IsPartyLeader => PartyLeaderId != 0 && PartyLeaderId == ContentId;
 

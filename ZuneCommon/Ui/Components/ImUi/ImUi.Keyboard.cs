@@ -166,8 +166,10 @@ public static partial class ImUi {
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(2f, 1f) * ImGuiHelpers.GlobalScale))
         using (ImRaii.PushColor(ImGuiCol.Button, normal)
             .Push(ImGuiCol.ButtonHovered, hovered)
-            .Push(ImGuiCol.ButtonActive, active)) {
-            pressed = ImGui.Button($"{look.Label ?? key.Label}##key{key.Vk}", size);
+            .Push(ImGuiCol.ButtonActive, active))
+        using (ImRaii.PushId(key.Vk)) {
+            // The id is pushed, not appended: a label ending in '#' ("C#") followed by "##" would read as "###"
+            pressed = ImGui.Button(look.Label ?? key.Label, size);
         }
 
         if (look.Highlight) {

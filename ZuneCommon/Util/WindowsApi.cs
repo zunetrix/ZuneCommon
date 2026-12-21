@@ -126,6 +126,12 @@ public static unsafe class WindowsApi {
     [DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
+    /// <summary>Whether the window in the foreground belongs to this process (the game, for a plugin).</summary>
+    public static bool IsOwnProcessForeground() {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+        return pid == Environment.ProcessId;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
@@ -172,6 +178,10 @@ public static unsafe class WindowsApi {
 
     [DllImport("user32.dll")]
     public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+    /// <summary>The key's physical state now: bit 0x8000 set while it is down. Works for any window in the foreground.</summary>
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
 
     #endregion
 

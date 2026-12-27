@@ -133,6 +133,20 @@ public static class BarTree {
         return copy;
     }
 
+    /// <summary>The images (<see cref="BarIcon.File"/>) the bars use, submenus included.</summary>
+    public static HashSet<string> CustomIconNames(IEnumerable<BarConfig> bars) {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var bar in bars) Add(bar.Items);
+        return names;
+
+        void Add(List<BarItem> items) {
+            foreach (var item in items) {
+                if (item.Icon is { IsCustom: true } icon) names.Add(icon.File!);
+                if (item.Submenu != null) Add(item.Submenu.Items);
+            }
+        }
+    }
+
     private static void RenewIds(BarItem item) {
         item.Id = Guid.NewGuid();
         if (item.Submenu != null)

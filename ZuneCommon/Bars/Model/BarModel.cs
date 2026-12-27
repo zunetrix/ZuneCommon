@@ -227,8 +227,27 @@ public sealed class BarLayout
 
 public sealed class BarIcon
 {
+    /// <summary>Icon of the game; 0 is an icon too. Not used when <see cref="File"/> is set.</summary>
     [JsonPropertyName("id")]
     public uint IconId { get; set; }
+
+    /// <summary>Image of the host's <see cref="Ui.CustomIconFolder"/> ("heal.png"); null = the game icon <see cref="IconId"/>.</summary>
+    [JsonPropertyName("file")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? File { get; set; }
+
+    [JsonIgnore]
+    public bool IsCustom => !string.IsNullOrEmpty(File);
+
+    /// <summary>What is shown: the game icon or the image. Setting it keeps zoom and offset, and never leaves both set.</summary>
+    [JsonIgnore]
+    public Ui.IconPick Pick {
+        get => IsCustom ? new Ui.IconPick(0, File) : new Ui.IconPick(IconId);
+        set {
+            File = string.IsNullOrEmpty(value.File) ? null : value.File;
+            IconId = File == null ? value.IconId : 0;
+        }
+    }
 
     /// <summary>1 = whole icon; 2 = the center half.</summary>
     [JsonPropertyName("zoom")]

@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+
+using ZuneCommon.Ui;
 
 namespace ZuneCommon.Bars;
 
@@ -40,8 +43,9 @@ public static class QoLBarImporter {
     /// <summary>Reads an export string of a bar or of a single shortcut (which becomes a bar with that one item).</summary>
     /// <param name="screen">Game window size, to turn QoL Bar's relative positions into pixels.</param>
     /// <param name="monitor">Size of the main monitor: QoL Bar places an undocked bar in fractions of it; null = <paramref name="screen"/>.</param>
+    /// <param name="icons">Brings the custom icons ("::-5") in; null = they are dropped.</param>
     /// <exception cref="FormatException">Not a QoL Bar export string, or an old format.</exception>
-    public static QoLBarImportResult FromExportString(string text, Vector2 screen, Vector2? monitor = null) {
+    public static QoLBarImportResult FromExportString(string text, Vector2 screen, Vector2? monitor = null, QoLBarIcons? icons = null) {
         string json;
         try {
             var bytes = Convert.FromBase64String(text.Trim());
@@ -55,7 +59,7 @@ public static class QoLBarImporter {
         using var document = ParseJson(json);
         var root = document.RootElement;
         var result = new QoLBarImportResult();
-        var notes = new Notes();
+        var notes = new Notes(icons);
 
         if (TryGet(root, "b2", out var bar)) {
             result.Bars.Add(ConvertBar(bar, screen, monitor ?? screen, notes));
@@ -89,10 +93,10 @@ public static class QoLBarImporter {
     }
 
     /// <summary>Converts bars picked from <see cref="ReadConfig"/>.</summary>
-    /// <inheritdoc cref="FromExportString" path="/param[@name='screen' or @name='monitor']"/>
-    public static QoLBarImportResult FromConfig(IEnumerable<QoLBarFileBar> bars, Vector2 screen, Vector2? monitor = null) {
+    /// <inheritdoc cref="FromExportString" path="/param[@name='screen' or @name='monitor' or @name='icons']"/>
+    public static QoLBarImportResult FromConfig(IEnumerable<QoLBarFileBar> bars, Vector2 screen, Vector2? monitor = null, QoLBarIcons? icons = null) {
         var result = new QoLBarImportResult();
-        var notes = new Notes();
+        var notes = new Notes(icons);
         foreach (var bar in bars)
             result.Bars.Add(ConvertBar(bar.Source, screen, monitor ?? screen, notes));
         result.Notes.AddRange(notes.Lines());
@@ -153,9 +157,15 @@ public static class QoLBarImporter {
         ParseName(Str(source, "n", string.Empty), out var label, out var tooltip, out var iconId, out var iconArgs);
         item.Label = label;
         item.Tooltip = tooltip;
-        if (iconId > 0) {
+        IconPick? pick = iconId switch {
+            >= 0 => new IconPick((uint)iconId.Value),
+            < 0 when notes.Icons != null => new IconPick(0, notes.Icons.Import((uint)-(long)iconId.Value)),
+            _ => null,
+        };
+        if (iconId < 0 && pick == null) notes.CustomIcons++;
+        if (pick is { } picked) {
             item.Icon = new BarIcon {
-                IconId = (uint)iconId,
+                Pick = picked,
                 Zoom = Float(source, "iZ", 1f),
                 Offset = Point(source, "iO", new BarPoint(0, 0)),
                 HighRes = iconArgs.Contains('h'),
@@ -209,8 +219,8 @@ public static class QoLBarImporter {
     /// QoL Bar names: "text##tooltip" for a text button, "label::[args]iconId##tooltip" for an icon, where the args are
     /// letters (f, n, l, h, g, r) before the icon id.
     /// </summary>
-    internal static void ParseName(string name, out string label, out string tooltip, out int iconId, out string iconArgs) {
-        iconId = 0;
+    internal static void ParseName(string name, out string label, out string tooltip, out int? iconId, out string iconArgs) {
+        iconId = null;
         iconArgs = string.Empty;
         var hash = name.IndexOf("##", StringComparison.Ordinal);
         tooltip = hash >= 0 ? name[(hash + 2)..] : string.Empty;
@@ -227,12 +237,13 @@ public static class QoLBarImporter {
         var start = 0;
         while (start < icon.Length && "fnlhgr".Contains(icon[start])) start++;
         iconArgs = icon[..start];
-        _ = int.TryParse(icon[start..], out iconId);
+        // negative = a custom icon; 0 is an icon of the game
+        if (int.TryParse(icon[start..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) iconId = id;
 
         // the icon button shows no text here: its label is the tooltip title
         label = subName.Length > 0 ? subName : tooltip;
         if (label == tooltip) tooltip = string.Empty;
-        if (iconId <= 0) label = label.Length > 0 ? label : shown;
+        if (iconId == null) label = label.Length > 0 ? label : shown;
     }
 
     /// <summary>The pixel position below, also as a fraction of the game window: the bar follows a resize of the window.</summary>
@@ -310,9 +321,10 @@ public static class QoLBarImporter {
     }
 
     /// <summary>Counts what was dropped, then words it.</summary>
-    internal sealed class Notes {
+    internal sealed class Notes(QoLBarIcons? icons) {
+        public QoLBarIcons? Icons { get; } = icons;
         public int HiddenBars, Conditions, Hotkeys, DockedBars, SlidingBars;
-        public int IconOptions, IconRotations, ColorAnimations, Cooldowns;
+        public int IconOptions, IconRotations, ColorAnimations, Cooldowns, CustomIcons;
         public int CategoryModes, CategoryCommands, GameMacros;
 
         public IEnumerable<string> Lines() {
@@ -324,6 +336,8 @@ public static class QoLBarImporter {
             if (CategoryModes > 0) yield return $"{CategoryModes} categor(ies) ran one of their buttons (incremental / random): they open as a submenu.";
             if (CategoryCommands > 0) yield return $"{CategoryCommands} categor(ies) had a command of their own: dropped.";
             if (GameMacros > 0) yield return $"{GameMacros} button(s) use //m (QoL Bar's game macro syntax), which does not run here: edit them.";
+            if (CustomIcons > 0) yield return $"{CustomIcons} custom icon(s) dropped.";
+            if (Icons is { Missing.Count: > 0 }) yield return $"{Icons.Missing.Count} custom icon(s) without their image: put {string.Join(", ", Icons.Missing)} in the icon folder (icon picker > Custom).";
             if (IconOptions > 0) yield return $"{IconOptions} icon(s) with frame / grayscale / flip options: shown plain.";
             if (IconRotations > 0) yield return $"{IconRotations} icon rotation(s) dropped.";
             if (ColorAnimations > 0) yield return $"{ColorAnimations} color animation(s) dropped.";

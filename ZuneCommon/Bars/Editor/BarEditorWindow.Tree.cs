@@ -231,7 +231,9 @@ public sealed partial class BarEditorWindow {
     }
 
     private static string TreeLabel(BarItem item) {
-        var name = item.Label.Length > 0 ? item.Label : item.Icon is { IconId: > 0 } icon ? $"Icon {icon.IconId}" : "(no label)";
+        var name = item.Label.Length > 0 ? item.Label
+            : item.Icon is { } icon ? (icon.IsCustom ? icon.File! : $"Icon {icon.IconId}")
+            : "(no label)";
         return item.Kind == BarItemKind.Spacer ? "(spacer)" : name;
     }
 

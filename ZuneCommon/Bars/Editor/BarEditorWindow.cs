@@ -23,7 +23,7 @@ namespace ZuneCommon.Bars;
 public sealed partial class BarEditorWindow : ThemedWindow {
     private readonly BarsService _bars;
     private readonly IBarConditionCatalog? _catalog;
-    private readonly Action<uint?, Action<uint>>? _pickIcon;
+    private readonly Action<IconPick?, Action<IconPick>>? _pickIcon;
 
     private Guid? _barId;
     // null: the bar itself (root node)
@@ -37,8 +37,8 @@ public sealed partial class BarEditorWindow : ThemedWindow {
     /// <param name="name">Window title and ImGui id ("Bar Editor###MyPluginBarEditor"); unique per editor.</param>
     /// <param name="catalog">Condition kinds for the builder; null = expression text only.</param>
     /// <param name="pickIcon">Opens an icon picker with the current icon and a callback, usually
-    /// <see cref="IconPickerDialogWindow.Open(uint?, Action{uint})"/>; null = icon id field only.</param>
-    public BarEditorWindow(string name, BarsService bars, IBarConditionCatalog? catalog = null, Action<uint?, Action<uint>>? pickIcon = null)
+    /// <see cref="IconPickerDialogWindow.Open(IconPick?, CustomIconFolder?, Action{IconPick})"/>; null = icon id field only.</param>
+    public BarEditorWindow(string name, BarsService bars, IBarConditionCatalog? catalog = null, Action<IconPick?, Action<IconPick>>? pickIcon = null)
         : base(name) {
         _bars = bars;
         _catalog = catalog;

@@ -21,7 +21,11 @@ public sealed class QoLBarImportDialog {
     private const string PopupId = "Import from QoL Bar##qolImport";
     private const int MaxExportLength = 1 << 20;
 
+    private readonly BarsService _bars;
     private bool _openRequested;
+    // the user's own bars use the images of their QoL Bar; a pasted string may come from someone else, whose numbers
+    // are other images
+    private bool _fileIcons = true, _exportIcons;
     private string _exportText = string.Empty;
     private string? _error;
     private List<QoLBarFileBar>? _fileBars;
@@ -36,7 +40,17 @@ public sealed class QoLBarImportDialog {
         }
     }
 
+    /// <summary>QoL Bar's custom icons: "5.png" is its icon -5.</summary>
+    public static string IconFolder => Path.Combine(Path.GetDirectoryName(ConfigPath) ?? string.Empty, "QoLBar", "icons");
+
+    /// <param name="bars">The service the bars are imported for: its custom icon folder and its current bars are used.</param>
+    public QoLBarImportDialog(BarsService bars) {
+        _bars = bars;
+    }
+
     public void Open() {
+        _fileIcons = true;
+        _exportIcons = false;
         _openRequested = true;
         _error = null;
         _done = null;
@@ -93,10 +107,13 @@ public sealed class QoLBarImportDialog {
         if (ImUi.IconButton(FontAwesomeIcon.Paste, "##qolPaste", "Paste from the clipboard"))
             _exportText = ImGui.GetClipboardText() ?? string.Empty;
         ImGui.SameLine();
+        IconsOption("##qolExportIcons", ref _exportIcons,
+            "Custom icons are numbers in the export string, without the images. On: takes the images with these numbers from\n" +
+            "your QoL Bar's icon folder. Leave it off for a string from someone else: their numbers are other images.");
         using (ImRaii.Disabled(_exportText.Trim().Length == 0)) {
             if (ImUi.ButtonStyled("Import##qolImportExport", ImUiTone.Primary)) {
                 try {
-                    var result = QoLBarImporter.FromExportString(_exportText, ImGui.GetMainViewport().Size, MainMonitorSize());
+                    var result = QoLBarImporter.FromExportString(_exportText, ImGui.GetMainViewport().Size, MainMonitorSize(), Icons(_exportIcons));
                     Finish(result, add);
                     _exportText = string.Empty;
                 } catch (FormatException e) {
@@ -145,13 +162,26 @@ public sealed class QoLBarImportDialog {
             }
         }
 
+        IconsOption("##qolFileIcons", ref _fileIcons, "Copies the custom icons these bars use from QoL Bar's icon folder.");
         using (ImRaii.Disabled(_picked.Count == 0)) {
             if (ImUi.ButtonStyled($"Import {_picked.Count} bar(s)##qolImportFile", ImUiTone.Primary)) {
-                var result = QoLBarImporter.FromConfig(_fileBars.Where(b => _picked.Contains(b.Index)), ImGui.GetMainViewport().Size, MainMonitorSize());
+                var result = QoLBarImporter.FromConfig(_fileBars.Where(b => _picked.Contains(b.Index)), ImGui.GetMainViewport().Size, MainMonitorSize(), Icons(_fileIcons));
                 Finish(result, add);
             }
         }
     }
+
+    private void IconsOption(string id, ref bool value, string tooltip) {
+        if (_bars.CustomIcons == null)
+            return;
+        ImGui.Checkbox($"Use the images of my QoL Bar folder{id}", ref value);
+        if (ImGui.IsItemHovered())
+            ImUi.ToolTip(tooltip);
+    }
+
+    private QoLBarIcons? Icons(bool copy) => _bars.CustomIcons is { } folder
+        ? new QoLBarIcons(folder, copy ? IconFolder : null, BarTree.CustomIconNames(_bars.Store.Bars))
+        : null;
 
     private void ReadFile(string path) {
         try {

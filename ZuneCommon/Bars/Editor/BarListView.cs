@@ -18,10 +18,11 @@ namespace ZuneCommon.Bars;
 public sealed class BarListView {
     private readonly BarEditorWindow _editor;
     private readonly DragOrder<Guid> _order = new();
-    private readonly QoLBarImportDialog _qolImport = new();
+    private readonly QoLBarImportDialog _qolImport;
 
     public BarListView(BarEditorWindow editor) {
         _editor = editor;
+        _qolImport = new QoLBarImportDialog(editor.Bars);
     }
 
     private BarsService Bars => _editor.Bars;

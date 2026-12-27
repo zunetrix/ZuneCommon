@@ -8,6 +8,8 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Services;
 
+using ZuneCommon.Ui;
+
 namespace ZuneCommon.Bars;
 
 /// <summary>
@@ -47,14 +49,20 @@ public sealed class BarsService {
     // these, not to the color its parent pushed
     private (Vector4 PopupBg, Vector4 Button, Vector4 ButtonHovered, Vector4 ButtonActive) _theme;
 
-    public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null) {
+    /// <param name="customIcons">Folder of the images used as icons; null = game icons only.</param>
+    public BarsService(IBarStore store, ITextureProvider textures, IBarCommandRunner? runner = null, IBarConditionEvaluator? evaluator = null,
+        CustomIconFolder? customIcons = null) {
         _store = store;
+        CustomIcons = customIcons;
         _textures = textures;
         _runner = runner ?? new ChatCommandRunner();
         Conditions = new ConditionCache(evaluator);
     }
 
     public ConditionCache Conditions { get; }
+
+    /// <summary>Folder of the images used as icons (<see cref="BarIcon.File"/>); null = game icons only.</summary>
+    public CustomIconFolder? CustomIcons { get; }
 
     /// <summary>The bars this service draws; the editor changes them in place and calls <see cref="IBarStore.Save"/>.</summary>
     public IBarStore Store => _store;
@@ -223,7 +231,7 @@ public sealed class BarsService {
 
     private void DrawItem(BarConfig? bar, BarItem item, BarLayout layout, float scale, bool stayOpen, BarSubmenuDirection? parentSide) {
         var iconSize = new Vector2(layout.IconSize * scale);
-        var hasIcon = item.Icon is { IconId: > 0 };
+        var hasIcon = item.Icon != null;
 
         bool clicked;
         // the button: read right after drawing it, before the tooltip window
@@ -418,16 +426,11 @@ public sealed class BarsService {
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
 
-        var wrap = _textures.GetFromGameIcon(new GameIconLookup(icon.IconId, hiRes: icon.HighRes)).GetWrapOrEmpty();
-        var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
-        var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
-
         // colors through GetColorU32: they follow the opacity (style alpha), raw ones would not
         var drawList = ImGui.GetWindowDrawList();
         if (background is { } bg)
             drawList.AddRectFilled(min, max, ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(bg)), ImGui.GetStyle().FrameRounding);
-        drawList.AddImage(wrap.Handle, min, max, center - new Vector2(half), center + new Vector2(half),
-            ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(item.Color)));
+        DrawIcon(drawList, icon, min, max, ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(item.Color)));
 
         if (ImGui.IsItemActive())
             drawList.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.25f)));
@@ -435,6 +438,20 @@ public sealed class BarsService {
             drawList.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(1, 1, 1, 0.19f)));
 
         return clicked;
+    }
+
+    /// <summary>Draws an icon as its button shows it: the game icon or the image, with zoom and offset.</summary>
+    /// <param name="tint">Packed color, style alpha already applied (<c>ImGui.GetColorU32</c>).</param>
+    internal void DrawIcon(ImDrawListPtr drawList, BarIcon icon, Vector2 min, Vector2 max, uint tint) {
+        if (icon.IsCustom) {
+            CustomIconFolder.Draw(drawList, CustomIcons, icon.File!, min, max, tint, icon.Zoom, icon.Offset.ToVector2());
+            return;
+        }
+
+        var wrap = _textures.GetFromGameIcon(new GameIconLookup(icon.IconId, hiRes: icon.HighRes)).GetWrapOrEmpty();
+        var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
+        var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
+        drawList.AddImage(wrap.Handle, min, max, center - new Vector2(half), center + new Vector2(half), tint);
     }
 
     /// <param name="background">Button color; null = the theme's. Hovered is lighter, pressed darker.</param>

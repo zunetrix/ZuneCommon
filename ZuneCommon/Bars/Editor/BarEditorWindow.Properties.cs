@@ -1,9 +1,9 @@
 using System;
+using System.Globalization;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -226,22 +226,18 @@ public sealed partial class BarEditorWindow {
         var icon = item.Icon;
         var size = new Vector2(48 * ImGuiHelpers.GlobalScale);
 
-        if (icon is { IconId: > 0 }) {
-            var wrap = ZuneCommonServices.TextureProvider.GetFromGameIcon(new GameIconLookup(icon.IconId, hiRes: icon.HighRes)).GetWrapOrEmpty();
-            var half = 0.5f / MathF.Max(icon.Zoom, 0.01f);
-            var center = new Vector2(0.5f + icon.Offset.X, 0.5f + icon.Offset.Y);
-            ImGui.Image(wrap.Handle, size, center - new Vector2(half), center + new Vector2(half), ImGui.ColorConvertU32ToFloat4(item.Color));
-        } else {
-            ImGui.Dummy(size);
-            var min = ImGui.GetItemRectMin();
+        ImGui.Dummy(size);
+        var min = ImGui.GetItemRectMin();
+        if (icon != null)
+            _bars.DrawIcon(ImGui.GetWindowDrawList(), icon, min, min + size, ImGui.GetColorU32(ImGui.ColorConvertU32ToFloat4(item.Color)));
+        else
             ImGui.GetWindowDrawList().AddRect(min, min + size, ImGui.GetColorU32(ImGuiCol.Border), 4f);
-        }
 
         ImGui.SameLine();
         using (ImRaii.Group()) {
             if (_pickIcon != null && ImUi.IconButton(FontAwesomeIcon.Image, "pickIcon", "Pick an icon")) {
-                _pickIcon(icon?.IconId, picked => {
-                    (item.Icon ??= new BarIcon()).IconId = picked;
+                _pickIcon(icon?.Pick, picked => {
+                    (item.Icon ??= new BarIcon()).Pick = picked;
                     Changed();
                 });
             }
@@ -255,12 +251,21 @@ public sealed partial class BarEditorWindow {
                 }
             }
 
-            var id = (int)(icon?.IconId ?? 0);
-            ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputInt("Icon id##iconId", ref id, 0)) {
-                if (id > 0) (item.Icon ??= new BarIcon()).IconId = (uint)id;
-                else item.Icon = null;
-                Changed();
+            if (icon is { IsCustom: true }) {
+                ImGui.TextUnformatted(icon.File!);
+                if (_bars.CustomIcons?.Resolve(icon.File) == null) {
+                    ImGui.SameLine();
+                    ImGui.TextColored(FalseColor, "not in the icon folder");
+                }
+            } else {
+                // text, not a number field: 0 is an icon, so no icon has to look different ("none")
+                var id = icon?.IconId.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+                ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+                if (ImGui.InputTextWithHint("Icon id##iconId", "none", ref id, 10, ImGuiInputTextFlags.CharsDecimal)
+                    && uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var typed)) {
+                    (item.Icon ??= new BarIcon()).Pick = new IconPick(typed);
+                    Changed();
+                }
             }
         }
 
@@ -279,6 +284,9 @@ public sealed partial class BarEditorWindow {
             current.Offset = BarPoint.From(offset);
             Changed();
         }
+
+        if (current.IsCustom)
+            return; // an image has one resolution
 
         var highRes = current.HighRes;
         if (Field("High resolution") && ImGui.Checkbox("##highRes", ref highRes)) { current.HighRes = highRes; Changed(); }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -13,7 +15,8 @@ namespace ZuneCommon.Ui;
 
 /// <summary>
 /// Searchable game icon picker. Register it like any window, then call <see cref="Open(uint?, Action{uint})"/>:
-/// the callback receives the picked icon id. The icon index is built in the background the first time the window opens.
+/// the callback receives the picked icon id. With a <see cref="CustomIconFolder"/> it also offers the images in it, and
+/// adds others to it. The icon index is built in the background the first time the window opens.
 /// </summary>
 // based on:
 // QoLBar IconBrowser: https://github.com/UnknownX7/QoLBar/blob/f80d64ab064e4e7574a42b2efc678beebdcb1af9/UI/IconBrowserUI.cs
@@ -21,8 +24,14 @@ namespace ZuneCommon.Ui;
 public class IconPickerDialogWindow : ThemedWindow {
     private uint? CurrentIconId { get; set; }
     private string searchText = string.Empty;
+    private string _customSearch = string.Empty;
     private bool showIconNames = false;
-    private Action<uint>? Callback { get; set; }
+    private Action<IconPick>? Callback { get; set; }
+    // set by the caller that takes images too; null = game icons only
+    private CustomIconFolder? _customIcons;
+    private bool _showCustom;
+    private string? _customError;
+    private readonly FileDialogService? _fileDialogs;
     private readonly IconPickerIndex iconInfoIndex = new();
     private List<IconInfo> searchedIconInfo = new();
     private IconInfoCategory? _selectedCategory = null;
@@ -36,7 +45,9 @@ public class IconPickerDialogWindow : ThemedWindow {
 
     private float _sidebarWidth = 220f;
 
-    public IconPickerDialogWindow() : base($"Icon Picker{WindowIds.For("IconPickerDialogWindow")}") {
+    /// <param name="fileDialogs">For "Add image..." in the Custom category; null = no such button.</param>
+    public IconPickerDialogWindow(FileDialogService? fileDialogs = null) : base($"Icon Picker{WindowIds.For("IconPickerDialogWindow")}") {
+        _fileDialogs = fileDialogs;
         Size = ImGuiHelpers.ScaledVector2(650, 480);
         SizeCondition = ImGuiCond.FirstUseEver;
 
@@ -69,9 +80,18 @@ public class IconPickerDialogWindow : ThemedWindow {
 
     public void Open(Action<uint> callback) => Open(null, callback);
 
-    public void Open(uint? initialIcon, Action<uint> callback) {
-        CurrentIconId = initialIcon;
+    public void Open(uint? initialIcon, Action<uint> callback) =>
+        Open(initialIcon is { } id ? new IconPick(id) : null, null, pick => callback(pick.IconId));
+
+    /// <param name="initial">The current icon; an image opens the picker on the Custom category.</param>
+    /// <param name="customIcons">Offers the images of this folder too, in a Custom category; null = game icons only.</param>
+    public void Open(IconPick? initial, CustomIconFolder? customIcons, Action<IconPick> callback) {
+        CurrentIconId = initial is { File: null } pick ? pick.IconId : null;
         Callback = callback;
+        _customIcons = customIcons;
+        _showCustom = customIcons != null && initial?.File != null;
+        _customError = null;
+        customIcons?.Refresh();
 
         IsOpen = true;
         BringToFront();
@@ -94,11 +114,17 @@ public class IconPickerDialogWindow : ThemedWindow {
 
         var flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick
             | ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
-        if (selectedCategory == null) { flags |= ImGuiTreeNodeFlags.Selected; }
+        if (selectedCategory == null && !_showCustom) { flags |= ImGuiTreeNodeFlags.Selected; }
         ImGui.TreeNodeEx("All", flags);
         if (ImGui.IsItemClicked()) {
+            _showCustom = false;
             selectedCategory = null;
             ImGui.CloseCurrentPopup();
+        }
+        if (_customIcons != null) {
+            ImGui.TreeNodeEx("Custom", _showCustom ? flags | ImGuiTreeNodeFlags.Selected : flags & ~ImGuiTreeNodeFlags.Selected);
+            if (ImGui.IsItemClicked())
+                _showCustom = true;
         }
         foreach (var categoryTree in iconInfoIndex.CategoryRoots()) {
             DrawCategoryGroupTree(categoryTree);
@@ -126,6 +152,11 @@ public class IconPickerDialogWindow : ThemedWindow {
     private void DrawContentPane(float iconSize) {
         using var rightChild = ImRaii.Child("RightSide##IconPicker", new Vector2(0, -1), false);
         if (!rightChild) return;
+
+        if (_showCustom && _customIcons != null) {
+            DrawCustomIcons(_customIcons, iconSize);
+            return;
+        }
 
         var searchHint = selectedCategory == null ? "Search" : $"Search {selectedCategory}";
 
@@ -156,7 +187,7 @@ public class IconPickerDialogWindow : ThemedWindow {
     private void DrawCategoryGroupTree(IconInfoCategoryGroup categoryGroup) {
         ImGui.PushID(categoryGroup.Category.ToString());
         var flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick | ImGuiTreeNodeFlags.SpanAvailWidth;
-        if (selectedCategory == categoryGroup.Category) {
+        if (!_showCustom && selectedCategory == categoryGroup.Category) {
             flags |= ImGuiTreeNodeFlags.Selected;
         }
         if (categoryGroup.SubcategoryIconInfos.Count == 0) {
@@ -165,6 +196,7 @@ public class IconPickerDialogWindow : ThemedWindow {
 
         bool categoryOpen = ImGui.TreeNodeEx(categoryGroup.Category.ToString(), flags);
         if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) {
+            _showCustom = false;
             selectedCategory = categoryGroup.Category;
             ImGui.CloseCurrentPopup();
         }
@@ -172,12 +204,13 @@ public class IconPickerDialogWindow : ThemedWindow {
             foreach (var (subcategory, _) in categoryGroup.SubcategoryIconInfos) {
                 var subFlags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick
                     | ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
-                if (selectedCategory == subcategory) {
+                if (!_showCustom && selectedCategory == subcategory) {
                     subFlags |= ImGuiTreeNodeFlags.Selected;
                 }
 
                 ImGui.TreeNodeEx(subcategory.ToString(), subFlags);
                 if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) {
+                    _showCustom = false;
                     selectedCategory = subcategory;
                     ImGui.CloseCurrentPopup();
                 }
@@ -219,17 +252,90 @@ public class IconPickerDialogWindow : ThemedWindow {
                 }
                 ImGui.EndTooltip();
             }
-            if (ImGui.IsItemClicked() && Callback != null) {
-                CurrentIconId = namedIcon.IconId;
-                Callback(namedIcon.IconId);
-                this.Callback = null;
-                this.IsOpen = false;
-            }
+            if (ImGui.IsItemClicked())
+                Pick(new IconPick(namedIcon.IconId));
             if (ImGui.IsItemClicked(ImGuiMouseButton.Middle)) {
                 WindowsApi.OpenUrl(GetXivApiIconUrl(namedIcon.IconId));
             }
 
         }, columns, lineHeight);
+    }
+
+    private void Pick(IconPick pick) {
+        if (Callback is not { } callback)
+            return;
+        CurrentIconId = pick.File == null ? pick.IconId : null;
+        Callback = null;
+        IsOpen = false;
+        callback(pick);
+    }
+
+    /// <summary>Picks an image file, starting in the icon folder; one from elsewhere is copied there.</summary>
+    private void AddImage(FileDialogService dialogs, CustomIconFolder folder) {
+        _customError = null;
+        folder.EnsureExists(); // the dialog starts in it
+        var callback = Callback;
+        dialogs.FileDialogManager.OpenFileDialog("Add an icon image", CustomIconFolder.DialogFilter, (ok, paths) => {
+            // the picker was closed, or opened for something else, while the dialog was open: nothing to apply it to
+            if (!ok || paths.Count == 0 || callback == null || Callback != callback)
+                return;
+            try {
+                Pick(new IconPick(0, folder.Add(paths[0])));
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                ZuneCommonServices.Log.Error(e, $"Failed to add the icon image {paths[0]}");
+                _customError = $"Could not add the image: {e.Message}";
+            }
+        }, 1, folder.FolderPath);
+    }
+
+    private void DrawCustomIcons(CustomIconFolder folder, float iconSize) {
+        if (_fileDialogs != null) {
+            if (ImUi.ButtonStyled("Add image...##customIcons", ImUiTone.Primary))
+                AddImage(_fileDialogs, folder);
+            if (ImGui.IsItemHovered())
+                ImUi.ToolTip("Picks an image file and uses it. One from another folder is copied to the icon folder.");
+            ImGui.SameLine();
+        }
+        if (ImGui.Button("Refresh##customIcons"))
+            folder.Refresh();
+        ImGui.SameLine();
+        if (ImGui.Button("Open folder##customIcons") && folder.EnsureExists())
+            WindowsApi.OpenFolder(folder.FolderPath);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##customIconSearch", "Search file names", ref _customSearch, 255);
+
+        if (_customError != null)
+            ImGui.TextColored(ImUi.ToneColor(ImUiTone.Danger), _customError);
+
+        if (folder.Files.Count == 0) {
+            ImUi.TextMuted("No images yet. Add one, or put png, jpg, bmp, gif, webp or tif files in the folder and Refresh.");
+            return;
+        }
+
+        using var child = ImRaii.Child("##customIconList", new Vector2(0, -1), false);
+        if (!child) return;
+
+        var files = _customSearch.Length == 0
+            ? folder.Files
+            : folder.Files.Where(f => f.Contains(_customSearch, StringComparison.OrdinalIgnoreCase)).ToList();
+        var columns = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X - ImGui.GetStyle().WindowPadding.X) / (iconSize + ImGui.GetStyle().ItemSpacing.X)));
+        ImGuiClip.ClippedDraw(files, file => {
+            using var id = ImRaii.PushId(file);
+            if (ImGui.InvisibleButton("##customIcon", new Vector2(iconSize)))
+                Pick(new IconPick(0, file));
+            CustomIconFolder.Draw(ImGui.GetWindowDrawList(), folder, file, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(Vector4.One));
+            if (!ImGui.IsItemHovered())
+                return;
+
+            using var tooltip = ImRaii.Tooltip();
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Right)) {
+                ImGui.Dummy(new Vector2(300 * ImGuiHelpers.GlobalScale));
+                CustomIconFolder.Draw(ImGui.GetWindowDrawList(), folder, file, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(Vector4.One));
+            } else {
+                ImGui.TextUnformatted(file);
+            }
+        }, columns, iconSize + ImGui.GetStyle().ItemSpacing.Y);
     }
 
     private static string GetXivApiIconUrl(uint iconId) {

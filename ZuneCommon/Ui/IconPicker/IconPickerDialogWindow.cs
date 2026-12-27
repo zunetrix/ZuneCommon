@@ -45,7 +45,7 @@ public class IconPickerDialogWindow : ThemedWindow {
 
     private float _sidebarWidth = 220f;
 
-    /// <param name="fileDialogs">For "Add image..." in the Custom category; null = no such button.</param>
+    /// <param name="fileDialogs">For "Add image..." in the custom images; null = no such button.</param>
     public IconPickerDialogWindow(FileDialogService? fileDialogs = null) : base($"Icon Picker{WindowIds.For("IconPickerDialogWindow")}") {
         _fileDialogs = fileDialogs;
         Size = ImGuiHelpers.ScaledVector2(650, 480);
@@ -83,8 +83,8 @@ public class IconPickerDialogWindow : ThemedWindow {
     public void Open(uint? initialIcon, Action<uint> callback) =>
         Open(initialIcon is { } id ? new IconPick(id) : null, null, pick => callback(pick.IconId));
 
-    /// <param name="initial">The current icon; an image opens the picker on the Custom category.</param>
-    /// <param name="customIcons">Offers the images of this folder too, in a Custom category; null = game icons only.</param>
+    /// <param name="initial">The current icon; an image (or <see cref="IconPick.AnyImage"/>) opens the picker on the custom images.</param>
+    /// <param name="customIcons">Offers the images of this folder too, in a "Custom images" category; null = game icons only.</param>
     public void Open(IconPick? initial, CustomIconFolder? customIcons, Action<IconPick> callback) {
         CurrentIconId = initial is { File: null } pick ? pick.IconId : null;
         Callback = callback;
@@ -122,9 +122,10 @@ public class IconPickerDialogWindow : ThemedWindow {
             ImGui.CloseCurrentPopup();
         }
         if (_customIcons != null) {
-            ImGui.TreeNodeEx("Custom", _showCustom ? flags | ImGuiTreeNodeFlags.Selected : flags & ~ImGuiTreeNodeFlags.Selected);
+            ImGui.TreeNodeEx("Custom images", _showCustom ? flags | ImGuiTreeNodeFlags.Selected : flags & ~ImGuiTreeNodeFlags.Selected);
             if (ImGui.IsItemClicked())
                 _showCustom = true;
+            ImGui.Separator();
         }
         foreach (var categoryTree in iconInfoIndex.CategoryRoots()) {
             DrawCategoryGroupTree(categoryTree);

@@ -337,7 +337,7 @@ public static class QoLBarImporter {
             if (CategoryCommands > 0) yield return $"{CategoryCommands} categor(ies) had a command of their own: dropped.";
             if (GameMacros > 0) yield return $"{GameMacros} button(s) use //m (QoL Bar's game macro syntax), which does not run here: edit them.";
             if (CustomIcons > 0) yield return $"{CustomIcons} custom icon(s) dropped.";
-            if (Icons is { Missing.Count: > 0 }) yield return $"{Icons.Missing.Count} custom icon(s) without their image: put {string.Join(", ", Icons.Missing)} in the icon folder (icon picker > Custom).";
+            if (Icons is { Missing.Count: > 0 }) yield return $"{Icons.Missing.Count} custom icon(s) without their image: put {string.Join(", ", Icons.Missing)} in the icon folder (bar editor > Custom image... > Open folder).";
             if (IconOptions > 0) yield return $"{IconOptions} icon(s) with frame / grayscale / flip options: shown plain.";
             if (IconRotations > 0) yield return $"{IconRotations} icon rotation(s) dropped.";
             if (ColorAnimations > 0) yield return $"{ColorAnimations} color animation(s) dropped.";

@@ -10,7 +10,10 @@ using Dalamud.Interface.Utility;
 namespace ZuneCommon.Ui;
 
 /// <summary>An icon of the game (<see cref="IconId"/>, 0 included), or an image of a <see cref="CustomIconFolder"/> when <see cref="File"/> is set.</summary>
-public readonly record struct IconPick(uint IconId, string? File = null);
+public readonly record struct IconPick(uint IconId, string? File = null) {
+    /// <summary>No image in particular: opens the picker on the custom images.</summary>
+    public static readonly IconPick AnyImage = new(0, string.Empty);
+}
 
 /// <summary>
 /// A folder of images usable as icons, each known by its file name ("heal.png"). The folder is listed again when a file

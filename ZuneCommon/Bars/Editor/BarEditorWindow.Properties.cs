@@ -235,11 +235,16 @@ public sealed partial class BarEditorWindow {
 
         ImGui.SameLine();
         using (ImRaii.Group()) {
-            if (_pickIcon != null && ImUi.IconButton(FontAwesomeIcon.Image, "pickIcon", "Pick an icon")) {
-                _pickIcon(icon?.Pick, picked => {
-                    (item.Icon ??= new BarIcon()).Pick = picked;
-                    Changed();
-                });
+            if (_pickIcon != null) {
+                if (ImUi.IconButton(FontAwesomeIcon.Image, "pickIcon", "Pick a game icon"))
+                    PickIcon(item, icon is { IsCustom: false } ? icon.Pick : null);
+                if (_bars.CustomIcons != null) {
+                    ImGui.SameLine();
+                    if (ImGui.Button("Custom image...##pickCustom"))
+                        PickIcon(item, icon is { IsCustom: true } ? icon.Pick : IconPick.AnyImage);
+                    if (ImGui.IsItemHovered())
+                        ImUi.ToolTip("Use an image of your own: pick one already added, or add a file.");
+                }
             }
             if (icon != null) {
                 if (_pickIcon != null)
@@ -291,6 +296,13 @@ public sealed partial class BarEditorWindow {
         var highRes = current.HighRes;
         if (Field("High resolution") && ImGui.Checkbox("##highRes", ref highRes)) { current.HighRes = highRes; Changed(); }
     }
+
+    /// <param name="initial">Where the picker opens: a game icon, or an image for the custom ones.</param>
+    private void PickIcon(BarItem item, IconPick? initial) =>
+        _pickIcon?.Invoke(initial, picked => {
+            (item.Icon ??= new BarIcon()).Pick = picked;
+            Changed();
+        });
 
     private void DrawCommand(BarConfig bar, BarItem item) {
         var command = item.Command;

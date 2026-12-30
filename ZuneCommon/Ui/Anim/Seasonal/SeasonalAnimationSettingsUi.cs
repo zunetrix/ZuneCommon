@@ -10,30 +10,30 @@ namespace ZuneCommon.Ui.Anim;
 
 /// <summary>Settings card for seasonal animations: on/off, intensity, area, focus pause and the theme list.</summary>
 public static class SeasonalAnimationSettingsUi {
-    /// <param name="save">Called after a change: a checkbox or combo at once, a slider or day field when released.</param>
+    /// <param name="save">Called after a change: a toggle or combo at once, a slider or day field when released.</param>
     /// <param name="animator">For the Preview buttons; null hides them.</param>
     public static void Draw(SeasonalAnimationSettings settings, Action save, SeasonalAnimator? animator = null) {
         using var card = ImUi.Card("Seasonal Animations", FontAwesomeIcon.Snowflake);
 
         var enabled = settings.Enabled;
-        if (ImGui.Checkbox("Show seasonal animations##SeasonalEnabled", ref enabled)) {
+        if (ImUi.SettingToggle("Show seasonal animations", ref enabled,
+                "Themed animations in the main window on dates such as Christmas, New Year or Halloween.")) {
             settings.Enabled = enabled;
             save();
         }
-        ImUi.ToolTip("Themed animations in the main window on dates such as Christmas, New Year or Halloween.");
 
-        using (ImRaii.Disabled(!settings.Enabled)) {
-            var intensity = settings.Intensity;
-            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
-            // Applied live while dragging, saved (and synced) on release.
-            if (ImGui.SliderFloat("Intensity##SeasonalIntensity", ref intensity, 0.1f, ParticleEffectBase.MaxIntensity, "%.1f"))
-                settings.Intensity = intensity;
-            if (ImGui.IsItemDeactivatedAfterEdit())
-                save();
-            ImUi.ToolTip("How many particles: lower is subtler and lighter on every client.");
+        using (ImUi.SettingDependents(settings.Enabled)) {
+            using (ImUi.SettingRow("Intensity", "How many particles: lower is subtler and lighter on every client.")) {
+                var intensity = settings.Intensity;
+                // Applied live while dragging, saved (and synced) on release.
+                if (ImGui.SliderFloat("##SeasonalIntensity", ref intensity, 0.1f, ParticleEffectBase.MaxIntensity, "%.1f"))
+                    settings.Intensity = intensity;
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                    save();
+            }
 
-            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
-            using (var combo = ImRaii.Combo("Area##SeasonalArea", AreaLabel(settings.Area))) {
+            using (ImUi.SettingRow("Area"))
+            using (var combo = ImRaii.Combo("##SeasonalArea", AreaLabel(settings.Area))) {
                 if (combo) {
                     foreach (var area in (ReadOnlySpan<SeasonalAnimationArea>)[SeasonalAnimationArea.Window, SeasonalAnimationArea.Sidebar, SeasonalAnimationArea.Content]) {
                         if (ImGui.Selectable(AreaLabel(area), area == settings.Area)) {
@@ -45,14 +45,15 @@ public static class SeasonalAnimationSettingsUi {
             }
 
             var pause = settings.PauseWhenUnfocused;
-            if (ImGui.Checkbox("Pause while the game window is not focused##SeasonalPause", ref pause)) {
+            if (ImUi.SettingToggle("Pause while the game window is not focused", ref pause)) {
                 settings.PauseWhenUnfocused = pause;
                 save();
             }
-
-            ImGui.Spacing();
-            DrawThemes(settings, save, animator);
         }
+
+        ImGui.Spacing();
+        using (ImRaii.Disabled(!settings.Enabled))
+            DrawThemes(settings, save, animator);
     }
 
     private static string AreaLabel(SeasonalAnimationArea area) => area switch {

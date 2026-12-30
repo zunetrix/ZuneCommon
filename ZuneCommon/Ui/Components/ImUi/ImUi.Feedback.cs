@@ -74,6 +74,11 @@ public static partial class ImUi {
         if (!ImGui.IsItemHovered(allowWhenDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None))
             return;
 
+        DrawToolTip(content, wrap, showBorder);
+    }
+
+    // The tooltip itself; the caller checked the hover.
+    private static void DrawToolTip(Action content, int wrap = 400, bool showBorder = true) {
         using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor, showBorder))
         using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1, showBorder))
         using (ImRaii.PushFont(UiBuilder.DefaultFont))

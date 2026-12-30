@@ -46,13 +46,29 @@ public static partial class ImUi {
         var held = enabled && ImGui.IsItemActive();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
 
+        var dim = enabled ? 1f : DisabledAlpha;
+        var trackMin = new Vector2(min.X, min.Y + (frameHeight - track.Y) * 0.5f);
+        DrawToggleTrack(id, trackMin, value, tone, hovered, held, dim);
+
+        // label
+        if (text.Length > 0) {
+            var textPos = new Vector2(trackMin.X + track.X + style.ItemInnerSpacing.X, min.Y + style.FramePadding.Y);
+            drawList.AddText(textPos, U32(TextColor(), dim), text);
+        }
+
+        if (tooltip != null) ToolTip(tooltip);
+        return changed;
+    }
+
+    // The switch alone (track and thumb), without moving the cursor.
+    private static void DrawToggleTrack(uint id, Vector2 trackMin, bool value, ImUiTone tone, bool hovered, bool held, float dim = 1f) {
+        var drawList = ImGui.GetWindowDrawList();
+        var track = ToggleTrackSize;
         var progress = AnimateToggle(id, value);
         // style alpha: also dimmed inside ImRaii.Disabled (TextColor and WindowBg already carry it)
         var styleAlpha = ImGui.GetStyle().Alpha;
-        var dim = enabled ? 1f : DisabledAlpha;
 
         // track
-        var trackMin = new Vector2(min.X, min.Y + (frameHeight - track.Y) * 0.5f);
         var trackMax = trackMin + track;
         var radius = track.Y * 0.5f;
         var on = ToneColor(tone);
@@ -70,15 +86,6 @@ public static partial class ImUi {
         var offThumb = TextColor(0.65f);
         var onThumb = ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.WindowBg)) with { W = styleAlpha };
         drawList.AddCircleFilled(new Vector2(thumbX, trackMin.Y + radius), thumbRadius, U32(Vector4.Lerp(offThumb, onThumb, progress), dim), 20);
-
-        // label
-        if (text.Length > 0) {
-            var textPos = new Vector2(trackMax.X + style.ItemInnerSpacing.X, min.Y + style.FramePadding.Y);
-            drawList.AddText(textPos, U32(TextColor(), dim), text);
-        }
-
-        if (tooltip != null) ToolTip(tooltip);
-        return changed;
     }
 
     private static float AnimateToggle(uint id, bool value) {

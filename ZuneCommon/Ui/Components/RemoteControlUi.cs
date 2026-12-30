@@ -6,7 +6,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.ImGuiFileDialog;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using ZuneCommon.Util;
@@ -193,14 +192,13 @@ public static class RemoteControlUi {
     public static bool TokenField(string label, string? token, string? tooltip = null, RemoteControlUiText? text = null) {
         text ??= RemoteControlUiText.Default;
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.Text(label);
-        if (tooltip != null)
-            ImUi.HelpMarker(tooltip);
-        ImGui.SameLine();
+        var style = ImGui.GetStyle();
+        var buttonsWidth = ImGui.CalcTextSize(text.CopyToken).X + ImGui.CalcTextSize(text.RegenerateToken).X
+            + style.FramePadding.X * 4 + style.ItemSpacing.X * 2;
+        using var block = ImUi.SettingBlock(label, tooltip);
 
         var display = token ?? string.Empty;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 170 * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(MathF.Max(1f, ImGui.GetContentRegionAvail().X - buttonsWidth));
         using (ImRaii.Disabled())
             ImGui.InputText("##RemoteControlToken", ref display, 256, ImGuiInputTextFlags.Password | ImGuiInputTextFlags.ReadOnly);
 

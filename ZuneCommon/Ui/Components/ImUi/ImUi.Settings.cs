@@ -315,8 +315,11 @@ public static partial class ImUi {
         // the label and the icon both show the help
         var helpMax = new Vector2(iconPos.X + CalcIconSize(FontAwesomeIcon.InfoCircle).X, pos.Y + row.LabelSize.Y);
         if (row.Hovered && ImGui.IsMouseHoveringRect(pos, helpMax))
-            DrawToolTip(() => ImGui.TextUnformatted(help));
+            DrawSettingHelp(help);
     }
+
+    // on its own: the lambda captures the text, and inside the row's method that allocates every frame, hovered or not
+    private static void DrawSettingHelp(string help) => DrawToolTip(() => ImGui.TextUnformatted(help));
 
     // Call right after the last item of a row, while the cursor is where the next one starts.
     private static void MarkSettingRowEnd() =>

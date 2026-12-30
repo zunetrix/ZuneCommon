@@ -64,7 +64,7 @@ public sealed partial class BarEditorWindow {
             ImUi.TextMuted("Always shown. Add a condition to show it only when it is true.");
         } else if (rows.Rows.Count > 1) {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Show when");
+            ImGui.Text("Show when");
             ImGui.SameLine();
             var join = rows.Join;
             ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
@@ -186,7 +186,7 @@ public sealed partial class BarEditorWindow {
         }
 
         var result = _bars.Conditions.Evaluate(condition);
-        ImGui.TextUnformatted("Now on this client:");
+        ImGui.Text("Now on this client:");
         ImGui.SameLine();
         ImGui.TextColored(result ? TrueColor : FalseColor, result ? "shown" : "hidden");
     }

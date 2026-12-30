@@ -73,17 +73,17 @@ public static partial class ImUi {
         var startX = ImGui.GetCursorPosX();
         var width = ImGui.GetContentRegionAvail().X;
 
-        ImGui.TextUnformatted(FormatLongTime(current));
+        ImGui.Text(FormatLongTime(current));
 
         if (!string.IsNullOrEmpty(center)) {
             ImGui.SameLine(startX + (width - ImGui.CalcTextSize(center).X) / 2);
             if (centerColor is { } color) ImGui.TextColored(color, center);
-            else ImGui.TextUnformatted(center);
+            else ImGui.Text(center);
         }
 
         var totalText = FormatLongTime(total);
         ImGui.SameLine(startX + width - ImGui.CalcTextSize(totalText).X);
-        ImGui.TextUnformatted(totalText);
+        ImGui.Text(totalText);
     }
 
     /// <summary>"mm:ss", or "h:mm:ss" past one hour.</summary>

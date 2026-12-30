@@ -142,16 +142,16 @@ public static class RemoteControlUi {
 
             using (ImRaii.PushColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled), e.Dimmed)) {
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(e.Name);
+                ImGui.Text(e.Name);
 
                 ImGui.TableNextColumn();
                 using (ImRaii.PushFont(UiBuilder.IconFont))
-                    ImGui.TextUnformatted((e.IsPublic ? FontAwesomeIcon.Globe : FontAwesomeIcon.Home).ToIconString());
+                    ImGui.Text((e.IsPublic ? FontAwesomeIcon.Globe : FontAwesomeIcon.Home).ToIconString());
                 if (ImGui.IsItemHovered())
                     ImUi.ToolTip(e.IsPublic ? text.PublicTooltip : text.LocalTooltip);
 
                 ImGui.TableNextColumn();
-                if (e.Url != null) ImGui.TextUnformatted(e.Url);
+                if (e.Url != null) ImGui.Text(e.Url);
                 else ImGui.TextDisabled("-");
             }
 

@@ -25,7 +25,7 @@ public static partial class ImUi {
     /// <summary>Muted text (secondary information).</summary>
     public static void TextMuted(string text) {
         using (ImRaii.PushColor(ImGuiCol.Text, MutedTextColor))
-            ImGui.TextUnformatted(text);
+            ImGui.Text(text);
     }
 
     /// <summary>Text that copies itself to the clipboard when clicked (hand cursor on hover).</summary>
@@ -105,7 +105,7 @@ public static partial class ImUi {
             if (string.IsNullOrEmpty(value))
                 TextMuted("-");
             else
-                ImGui.TextUnformatted(value);
+                ImGui.Text(value);
         }
     }
 

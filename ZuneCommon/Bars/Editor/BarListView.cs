@@ -118,7 +118,7 @@ public sealed class BarListView {
                     if (bar.Condition.Length == 0)
                         ImUi.TextMuted("always");
                     else
-                        ImGui.TextUnformatted(_editor.DescribeCondition(bar.Condition));
+                        ImGui.Text(_editor.DescribeCondition(bar.Condition));
 
                     ImGui.TableNextColumn();
                     if (ImUi.IconButton(FontAwesomeIcon.Edit, "edit", "Edit"))

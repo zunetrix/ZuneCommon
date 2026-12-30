@@ -53,7 +53,7 @@ public static partial class ImUi {
                 TextIcon(icon, ToneColor(tone));
                 ImGui.SameLine(0, IconGap);
             }
-            ImGui.TextUnformatted(label);
+            ImGui.Text(label);
 
             if (trailing != null) {
                 var width = ImGui.CalcTextSize(trailing).X;

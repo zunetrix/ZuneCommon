@@ -382,7 +382,7 @@ public sealed class BarsService {
             if (source) {
                 _previewDragged = item.Id;
                 ImGui.SetDragDropPayload(PreviewPayload, default, 0);
-                ImGui.TextUnformatted(item.Kind == BarItemKind.Spacer ? "(spacer)" : item.Label.Length > 0 ? item.Label : "(icon)");
+                ImGui.Text(item.Kind == BarItemKind.Spacer ? "(spacer)" : item.Label.Length > 0 ? item.Label : "(icon)");
             }
         }
 
@@ -483,8 +483,8 @@ public sealed class BarsService {
         using var opaque = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 1f);
         using var tooltip = ImRaii.Tooltip();
         if (title.Length > 0)
-            ImGui.TextUnformatted(title);
+            ImGui.Text(title);
         if (item.Tooltip.Length > 0)
-            ImGui.TextUnformatted(item.Tooltip);
+            ImGui.Text(item.Tooltip);
     }
 }

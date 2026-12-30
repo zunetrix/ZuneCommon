@@ -319,7 +319,7 @@ public static partial class ImUi {
     }
 
     // on its own: the lambda captures the text, and inside the row's method that allocates every frame, hovered or not
-    private static void DrawSettingHelp(string help) => DrawToolTip(() => ImGui.TextUnformatted(help));
+    private static void DrawSettingHelp(string help) => DrawToolTip(() => ImGui.Text(help));
 
     // Call right after the last item of a row, while the cursor is where the next one starts.
     private static void MarkSettingRowEnd() =>

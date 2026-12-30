@@ -256,7 +256,7 @@ public sealed partial class BarEditorWindow {
             return;
         _draggedItemId = item.Id;
         ImGui.SetDragDropPayload(ItemPayload, default, 0);
-        ImGui.TextUnformatted(label);
+        ImGui.Text(label);
     }
 
     private void ItemDropTarget(BarConfig bar, BarItem target) {

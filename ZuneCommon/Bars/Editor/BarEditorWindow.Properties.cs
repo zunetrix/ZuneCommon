@@ -257,7 +257,7 @@ public sealed partial class BarEditorWindow {
             }
 
             if (icon is { IsCustom: true }) {
-                ImGui.TextUnformatted(icon.File!);
+                ImGui.Text(icon.File!);
                 if (_bars.CustomIcons?.Resolve(icon.File) == null) {
                     ImGui.SameLine();
                     ImGui.TextColored(FalseColor, "not in the icon folder");
@@ -437,7 +437,7 @@ public sealed partial class BarEditorWindow {
     /// <summary>Label on the left; returns the width left for the control, keeping room for a help marker.</summary>
     private static float Row(string label) {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(label);
+        ImGui.Text(label);
         ImGui.SameLine(LabelWidth * ImGuiHelpers.GlobalScale);
         var helpWidth = ImGui.CalcTextSize("(?)").X + ImGui.GetStyle().ItemSpacing.X * 2;
         return MathF.Max(120f * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X - helpWidth);

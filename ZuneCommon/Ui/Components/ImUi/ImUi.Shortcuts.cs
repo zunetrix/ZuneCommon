@@ -85,7 +85,7 @@ public static partial class ImUi {
             KeyCombo(row.Keys);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(row.Action);
+            ImGui.Text(row.Action);
         }
     }
 }

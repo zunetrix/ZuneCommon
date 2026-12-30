@@ -124,7 +124,7 @@ public static partial class ImUi {
 
             // explicit wrap width: an auto-resizing window has no width of its own to wrap at
             using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + 380f * Scale))
-                ImGui.TextUnformatted(_message);
+                ImGui.Text(_message);
         }
 
         private DialogButton? DrawButtons() {

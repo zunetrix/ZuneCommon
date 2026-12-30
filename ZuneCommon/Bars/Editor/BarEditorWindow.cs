@@ -151,7 +151,7 @@ public sealed partial class BarEditorWindow : ThemedWindow {
 
     private void DrawHeader(BarConfig? bar) {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Bar");
+        ImGui.Text("Bar");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(260 * ImGuiHelpers.GlobalScale);
         var labels = BarLabels();

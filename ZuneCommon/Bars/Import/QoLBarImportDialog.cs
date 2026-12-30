@@ -211,7 +211,7 @@ public sealed class QoLBarImportDialog {
             ImUi.TextMuted("Everything was converted.");
         } else {
             ImGui.Spacing();
-            ImGui.TextUnformatted("Not converted:");
+            ImGui.Text("Not converted:");
             foreach (var note in result.Notes) {
                 ImGui.Bullet();
                 ImGui.SameLine();

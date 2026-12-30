@@ -334,7 +334,7 @@ public class IconPickerDialogWindow : ThemedWindow {
                 ImGui.Dummy(new Vector2(300 * ImGuiHelpers.GlobalScale));
                 CustomIconFolder.Draw(ImGui.GetWindowDrawList(), folder, file, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(Vector4.One));
             } else {
-                ImGui.TextUnformatted(file);
+                ImGui.Text(file);
             }
         }, columns, iconSize + ImGui.GetStyle().ItemSpacing.Y);
     }

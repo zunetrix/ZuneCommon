@@ -131,6 +131,6 @@ public static class PageHeader {
         var size = ImGui.CalcTextSize(text);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0, (avail - size.X) * 0.5f));
         using (ImRaii.PushColor(ImGuiCol.Text, color))
-            ImGui.TextUnformatted(text);
+            ImGui.Text(text);
     }
 }

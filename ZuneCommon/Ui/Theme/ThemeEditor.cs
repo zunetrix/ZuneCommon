@@ -269,7 +269,7 @@ public sealed class ThemeEditor {
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         var hex = $"#{(int)(value.X * 255f + 0.5f):X2}{(int)(value.Y * 255f + 0.5f):X2}{(int)(value.Z * 255f + 0.5f):X2}{(int)(value.W * 255f + 0.5f):X2}";
-        if (isOverridden) ImGui.TextUnformatted(hex);
+        if (isOverridden) ImGui.Text(hex);
         else ImGui.TextDisabled(hex);
     }
 
@@ -278,7 +278,7 @@ public sealed class ThemeEditor {
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        if (isOverridden) ImGui.TextUnformatted(label);
+        if (isOverridden) ImGui.Text(label);
         else ImGui.TextDisabled(label);
     }
 

@@ -29,6 +29,9 @@ public sealed class Subcommand {
     /// <summary>One-line description shown by the built-in help.</summary>
     public string? Description { get; private set; }
 
+    /// <summary>Works as usual, but stays out of the help list (and of the plugin's own command lists).</summary>
+    public bool IsHidden { get; private set; }
+
     /// <summary>Usage line printed on invalid arguments: explicit, else the path.</summary>
     public string Usage => _usage ?? Path;
 
@@ -63,6 +66,12 @@ public sealed class Subcommand {
 
     public Subcommand Describe(string description) {
         Description = description;
+        return this;
+    }
+
+    /// <summary>Keeps the subcommand out of the command lists, e.g. for a feature that is still being tested.</summary>
+    public Subcommand Hide() {
+        IsHidden = true;
         return this;
     }
 

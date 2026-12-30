@@ -97,7 +97,7 @@ public sealed class SubcommandRegistry {
         var context = new CommandContext(args, command, Texts);
         if (command.Handler == null || args.Count - 1 - command.Depth < command.RequiredArgs) {
             if (command.Handler == null && command.Children.Count > 0)
-                context.Fail(string.Format(Texts.ExpectedOneOf, string.Join(", ", command.DistinctChildren.Select(c => c.Name))));
+                context.Fail(string.Format(Texts.ExpectedOneOf, string.Join(", ", command.DistinctChildren.Where(c => !c.IsHidden).Select(c => c.Name))));
             else
                 context.Fail();
             return true;
@@ -118,12 +118,12 @@ public sealed class SubcommandRegistry {
             Chat.Print($"{command.Usage}{aliases}");
             if (command.Description != null)
                 Chat.Print($"  {command.Description}");
-            foreach (var child in command.DistinctChildren)
+            foreach (var child in command.DistinctChildren.Where(c => !c.IsHidden))
                 Chat.Print($"  {child.Usage}");
             return;
         }
 
-        Chat.Print(string.Format(Texts.HelpList, Root, string.Join(", ", _commands.Select(c => c.Name))));
+        Chat.Print(string.Format(Texts.HelpList, Root, string.Join(", ", _commands.Where(c => !c.IsHidden).Select(c => c.Name))));
         Chat.Print(string.Format(Texts.HelpHint, Root));
     }
 }
